@@ -130,9 +130,11 @@
   Анкета возрастного рейтинга: после появления покупки перепроверить ответы про покупки.
 - Правка скриншотов/сборки в версии, лежащей в неотправленном черновике, заблокирована (409 «Ready For Review»): вынуть элемент `DELETE /v1/reviewSubmissionItems/<id>`,
   править, вернуть `POST /v1/reviewSubmissionItems` (reviewSubmission + appStoreVersion). Кадры 1320×2868 принимает только `APP_IPHONE_67`.
-- Установка на телефоны: профиль разработки «ChessGM Dev GameCenter» (uuid 37cd9c45-…, с 11.11.2026; в нём
-  iPhone Vlad, Gera, Alena и iPad), сборка Debug с `CODE_SIGN_STYLE=Manual PROVISIONING_PROFILE_SPECIFIER=<uuid>`
-  в `build/dev`, ставить `xcrun devicectl device install app`.
+- Установка на телефоны (с 01.12.2026): профиль разработки «ChessGM Dev iOS» (uuid a8fc7f8e-…, сертификат «Apple Development: Created via API»
+  до 2027-11-22; iPhone Vlad, Gera, Alena, iPad), создаётся через API. Сборка Debug в `build/dev` с `CODE_SIGN_STYLE=Manual
+  PROVISIONING_PROFILE_SPECIFIER=<uuid> CODE_SIGN_IDENTITY="Apple Development" DEVELOPMENT_TEAM=646ZQ353UC`, ставить `xcrun devicectl device install app`.
+  Старый «ChessGM Dev GameCenter» не содержит текущий сертификат. Apple TV в аккаунте не зарегистрирован — сначала спарить в Xcode (см. tv_install.sh).
+  Без кабеля и Xcode обе сборки 1.2.0 ставятся из TestFlight (группа «Владелец», доступ ко всем сборкам).
 
 ## Подпись и выгрузка (грабли)
 - Xcode часто теряет вход («No Accounts»). Архив без владельца: `xcodebuild archive -allowProvisioningUpdates`
