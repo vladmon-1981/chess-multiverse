@@ -8,9 +8,9 @@ enum Difficulty: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .easy: return "Лёгкий"
-        case .medium: return "Средний"
-        case .hard: return "Тяжёлый"
+        case .easy: return L("Лёгкий")
+        case .medium: return L("Средний")
+        case .hard: return L("Тяжёлый")
         }
     }
     var engineKey: String { rawValue }
@@ -64,9 +64,9 @@ enum CameraPreset: String, CaseIterable {
     case normal, top, low
     var label: String {
         switch self {
-        case .normal: return "Обычный ракурс"
-        case .top: return "Вид сверху"
-        case .low: return "Кинематографичный ракурс"
+        case .normal: return L("Обычный ракурс")
+        case .top: return L("Вид сверху")
+        case .low: return L("Кинематографичный ракурс")
         }
     }
 }
@@ -101,9 +101,10 @@ final class ChessGameViewModel: ObservableObject {
     @Published var colorChoice: ColorChoice = .white
     @Published var humanColor: PieceColor = .white
     @Published var orientation: PieceColor = .white
-    @Published var playerName: String = "Игрок"
-    @Published var whiteName: String = "Белые"
-    @Published var blackName: String = "Чёрные"
+    /// Пусто — значит «Игрок»/«Player» на текущем языке (подсказка в поле и L("Игрок") в партии).
+    @Published var playerName: String = ""
+    @Published var whiteName: String = L("Белые")
+    @Published var blackName: String = L("Чёрные")
 
     @Published var board: [[Piece?]] = []
     @Published var turn: PieceColor = .white
@@ -120,7 +121,12 @@ final class ChessGameViewModel: ObservableObject {
     @Published var gameStats: GameStats? = nil
     @Published var pendingPromotion: (from: Square, to: Square)? = nil
 
-    @Published var settings = GameSettings()
+    @Published var settings = GameSettings() {
+        didSet {
+            announcer.soundEnabled = settings.sound
+            announcer.voiceEnabled = settings.voice
+        }
+    }
 
     var announcer: SoundAnnouncing = SoundEngine()
     /// Диктор вселенной (tvOS): возвращает true, если фраза произнесена и старую реплику не нужно озвучивать.
@@ -142,6 +148,23 @@ final class ChessGameViewModel: ObservableObject {
     private var startedAt: Date = Date()
     private var aiTask: Task<Void, Never>? = nil
     private var impactTask: Task<Void, Never>? = nil
+    private var busyTask: Task<Void, Never>? = nil
+
+    /// Ход анимируется на сцене: следующий ход (и компьютера тоже) ждёт конца анимации.
+    private func beginMotion() {
+        busy = true
+        busyTask?.cancel()
+        busyTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 4_000_000_000)   // страховка, если сцена не ответит
+            if !Task.isCancelled { self?.busy = false }
+        }
+    }
+
+    /// Сцена закончила анимацию хода.
+    func motionFinished() {
+        busyTask?.cancel()
+        DispatchQueue.main.async { [weak self] in self?.busy = false }
+    }
     private var sanHistory: [String] = []
 
     var spec: ThemeSpec { ThemeLibrary.spec(for: theme) }
@@ -173,11 +196,11 @@ final class ChessGameViewModel: ObservableObject {
             }
             orientation = humanColor
             if humanColor == .white {
-                whiteName = playerName.isEmpty ? "Игрок" : playerName
-                blackName = "Компьютер · \(difficultyTitleForNames())"
+                whiteName = playerName.isEmpty ? L("Игрок") : playerName
+                blackName = L("Компьютер") + " · \(difficultyTitleForNames())"
             } else {
-                blackName = playerName.isEmpty ? "Игрок" : playerName
-                whiteName = "Компьютер · \(difficultyTitleForNames())"
+                blackName = playerName.isEmpty ? L("Игрок") : playerName
+                whiteName = L("Компьютер") + " · \(difficultyTitleForNames())"
             }
         } else if mode == .online {
             // humanColor/orientation/имена уже выставил startOnlineGame
@@ -248,12 +271,12 @@ final class ChessGameViewModel: ObservableObject {
                     if clockColor == self.humanColor {
                         // своё время вышло — признаём сразу
                         self.netSend?(["t": "timeout", "r": round])
-                        self.endOnline(winner: self.humanColor.other, kind: .timeout, text: "Время вышло")
+                        self.endOnline(winner: self.humanColor.other, kind: .timeout, text: L("Время вышло"))
                         return
                     } else if left < -5 {
                         // у соперника вышло время и 5 с запаса на задержку сети тоже
                         self.netSend?(["t": "flag", "r": round])
-                        self.endOnline(winner: self.humanColor, kind: .timeout, text: "У соперника вышло время")
+                        self.endOnline(winner: self.humanColor, kind: .timeout, text: L("У соперника вышло время"))
                         return
                     }
                 }
@@ -269,9 +292,9 @@ final class ChessGameViewModel: ObservableObject {
         theme = key
         if mode == .pve, screen == .game {
             if humanColor == .white {
-                blackName = "Компьютер · \(difficultyTitleForNames())"
+                blackName = L("Компьютер") + " · \(difficultyTitleForNames())"
             } else {
-                whiteName = "Компьютер · \(difficultyTitleForNames())"
+                whiteName = L("Компьютер") + " · \(difficultyTitleForNames())"
             }
         }
     }
@@ -342,6 +365,7 @@ final class ChessGameViewModel: ObservableObject {
             netSend?(["t": "move", "r": netRound, "ply": sanUciHistory.count, "from": from.name, "to": to.name,
                       "promotion": applied.promotion.map { $0.letter } ?? NSNull()])
         }
+        beginMotion()
         playMoveAudio(from: from, to: to, applied: applied)
         afterMove(applied)
     }
@@ -384,8 +408,9 @@ final class ChessGameViewModel: ObservableObject {
             case .cars: fx = "boom"
             case .hospital: fx = "zap"; follow = "pop"
             case .hockey: fx = "boards"; follow = "poof"
+            case .magic: fx = ""; follow = "smash"   // удар, жертва отъезжает — и разлетается камнями
             }
-            self.announcer.playEffect(fx)
+            if !fx.isEmpty { self.announcer.playEffect(fx) }
             if let follow {
                 try? await Task.sleep(nanoseconds: 300_000_000)
                 guard !Task.isCancelled else { return }
@@ -434,6 +459,9 @@ final class ChessGameViewModel: ObservableObject {
                 aiEngine.search(fen: nil, moves: movesSoFar, level: level)
             }.value
             if Task.isCancelled { return }
+            // Ждём, пока доиграет анимация хода игрока
+            while self.busy, !Task.isCancelled { try? await Task.sleep(nanoseconds: 80_000_000) }
+            if Task.isCancelled { return }
             await MainActor.run {
                 self.thinking = false
                 guard let result else { return }
@@ -444,6 +472,7 @@ final class ChessGameViewModel: ObservableObject {
                 ) else { return }
                 self.lastMove = (applied.from, applied.to)
                 self.recordSAN(applied)
+                self.beginMotion()
                 self.playMoveAudio(from: applied.from, to: applied.to, applied: applied)
                 self.afterMove(applied)
             }
@@ -471,14 +500,16 @@ final class ChessGameViewModel: ObservableObject {
     /// это можно доработать позже; формат: Кре2, Фd8=Ф, 0-0 и т.п.).
     private func simpleSAN(_ applied: ChessEngine.AppliedMove) -> String {
         if applied.isCastle {
-            return applied.to.file > applied.from.file ? "0-0" : "0-0-0"
+            let o = Lang.isEn ? "O" : "0"
+            return applied.to.file > applied.from.file ? "\(o)-\(o)" : "\(o)-\(o)-\(o)"
         }
-        let letters: [PieceKind: String] = [.king: "Кр", .queen: "Ф", .rook: "Л", .bishop: "С", .knight: "К", .pawn: ""]
+        let letters: [PieceKind: String] = Lang.isEn ? [.king: "K", .queen: "Q", .rook: "R", .bishop: "B", .knight: "N", .pawn: ""]
+            : [.king: "Кр", .queen: "Ф", .rook: "Л", .bishop: "С", .knight: "К", .pawn: ""]
         var s = (letters[applied.movedKind] ?? "")
         if applied.capturedKind != nil || applied.isEnPassant { s += "x" }
         s += applied.to.name
         if let promo = applied.promotion {
-            s += "=" + (letters[promo] ?? "Ф")
+            s += "=" + (letters[promo] ?? "Q")
         }
         return s
     }
@@ -537,7 +568,7 @@ final class ChessGameViewModel: ObservableObject {
         aiTask?.cancel()
         if mode == .online { netSend?(["t": "resign"]) }
         let who = mode == .pve || mode == .online ? humanColor : turn
-        finishGame(forced: GameOverInfo(kind: .resign, winner: who.other, reasonText: "Сдача"))
+        finishGame(forced: GameOverInfo(kind: .resign, winner: who.other, reasonText: L("Сдача")))
     }
 
     private func finishGame(forced: GameOverInfo? = nil) {
@@ -545,15 +576,15 @@ final class ChessGameViewModel: ObservableObject {
         if let forced {
             result = forced
         } else if game.isCheckmate() {
-            result = GameOverInfo(kind: .checkmate, winner: turn.other, reasonText: "Мат")
+            result = GameOverInfo(kind: .checkmate, winner: turn.other, reasonText: L("Мат"))
         } else if game.isStalemate() {
-            result = GameOverInfo(kind: .stalemate, winner: nil, reasonText: "Пат")
+            result = GameOverInfo(kind: .stalemate, winner: nil, reasonText: L("Пат"))
         } else if game.isInsufficientMaterialPublic() {
-            result = GameOverInfo(kind: .insufficientMaterial, winner: nil, reasonText: "Недостаточно фигур для мата")
+            result = GameOverInfo(kind: .insufficientMaterial, winner: nil, reasonText: L("Недостаточно фигур для мата"))
         } else if game.isThreefoldRepetition() {
-            result = GameOverInfo(kind: .threefold, winner: nil, reasonText: "Троекратное повторение позиции")
+            result = GameOverInfo(kind: .threefold, winner: nil, reasonText: L("Троекратное повторение позиции"))
         } else {
-            result = GameOverInfo(kind: .fiftyMove, winner: nil, reasonText: "Правило 50 ходов")
+            result = GameOverInfo(kind: .fiftyMove, winner: nil, reasonText: L("Правило 50 ходов"))
         }
         gameOver = result
         thinking = false
@@ -593,6 +624,9 @@ final class ChessGameViewModel: ObservableObject {
 
     func nameFor(_ color: PieceColor) -> String { color == .white ? whiteName : blackName }
 
+    /// Сколько полуходов сделано в партии (номер хода в шапке экрана).
+    var plyCount: Int { sanUciHistory.count }
+
     func newGame() { startGame(mode: mode, difficulty: difficulty) }
 
     func backToMenu() {
@@ -607,10 +641,10 @@ final class ChessGameViewModel: ObservableObject {
     private func updateStatus() {
         if let over = gameOver {
             switch over.kind {
-            case .resign: statusText = "\(nameFor(over.winner?.other ?? .white)) сдаётся"
-            case .timeout: statusText = "\(over.reasonText). Победа: \(nameFor(over.winner ?? .white))"
-            case .left: statusText = "Соперник вышел. Победа: \(nameFor(over.winner ?? .white))"
-            case .checkmate: statusText = "\(spec.texts.mateBanner) Победа: \(nameFor(over.winner ?? .white))"
+            case .resign: statusText = L("{name} сдаётся", ["name": nameFor(over.winner?.other ?? .white)])
+            case .timeout: statusText = "\(over.reasonText). " + L("Победа: {name}", ["name": nameFor(over.winner ?? .white)])
+            case .left: statusText = L("Соперник вышел.") + " " + L("Победа: {name}", ["name": nameFor(over.winner ?? .white)])
+            case .checkmate: statusText = "\(spec.texts.mateBanner) " + L("Победа: {name}", ["name": nameFor(over.winner ?? .white)])
             default: statusText = "\(spec.texts.drawTitle): \(over.reasonText.lowercased())"
             }
             return
@@ -620,12 +654,12 @@ final class ChessGameViewModel: ObservableObject {
             return
         }
         if mode == .online {
-            statusText = turn == humanColor ? (game.isInCheck() ? spec.texts.check : spec.texts.yourMove) : "Ход соперника…"
+            statusText = turn == humanColor ? (game.isInCheck() ? spec.texts.check : spec.texts.yourMove) : L("Ход соперника…")
         } else if mode == .pve {
             statusText = turn == humanColor ? (game.isInCheck() ? spec.texts.check : spec.texts.yourMove) : spec.texts.thinking + "…"
         } else {
             let nm = nameFor(turn)
-            statusText = game.isInCheck() ? "\(spec.texts.checkBanner) \(nm), спасай короля!" : "\(nm), твой ход"
+            statusText = game.isInCheck() ? "\(spec.texts.checkBanner) " + L("{name}, спасай короля!", ["name": nm]) : L("{name}, твой ход", ["name": nm])
         }
     }
 

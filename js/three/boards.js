@@ -409,6 +409,164 @@
         return { lamps };
     }
 
+
+    // ---------- Магия ----------
+    // Мраморные прожилки: ломаные волнистые линии, у светлых клеток — золотистые, у тёмных — золотые
+    function marbleVeins(ctx, x, y, w, h, rnd, color, n) {
+        ctx.save();
+        ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+        ctx.strokeStyle = color;
+        for (let i = 0; i < n; i++) {
+            ctx.globalAlpha = 0.18 + rnd() * 0.45;
+            ctx.lineWidth = 0.6 + rnd() * 2.2;
+            let px = x + rnd() * w, py = y + rnd() * h;
+            const a = rnd() * Math.PI * 2;
+            ctx.beginPath();
+            ctx.moveTo(px, py);
+            const steps = 8 + Math.floor(rnd() * 10);
+            for (let k = 0; k < steps; k++) {
+                const ang = a + (rnd() - 0.5) * 1.3;
+                px += Math.cos(ang) * w * 0.09; py += Math.sin(ang) * h * 0.09;
+                ctx.lineTo(px, py);
+            }
+            ctx.stroke();
+        }
+        ctx.restore();
+    }
+
+    /** Знаки рунного круга — свои, придуманные: черта, засечки и точка в разных сочетаниях. */
+    function runeGlyph(ctx, s, rnd) {
+        ctx.beginPath();
+        ctx.moveTo(0, -s); ctx.lineTo(0, s);
+        const k = Math.floor(rnd() * 5);
+        if (k === 0) { ctx.moveTo(0, -s * 0.2); ctx.lineTo(s * 0.6, -s * 0.7); }
+        if (k === 1) { ctx.moveTo(-s * 0.6, -s * 0.6); ctx.lineTo(0, 0); ctx.lineTo(s * 0.6, -s * 0.6); }
+        if (k === 2) { ctx.moveTo(0, -s * 0.5); ctx.lineTo(s * 0.55, 0); ctx.lineTo(0, s * 0.5); }
+        if (k === 3) { ctx.moveTo(-s * 0.55, s * 0.2); ctx.lineTo(s * 0.55, -s * 0.2); }
+        if (k === 4) { ctx.moveTo(-s * 0.5, -s); ctx.lineTo(s * 0.5, -s); ctx.moveTo(-s * 0.5, s); ctx.lineTo(s * 0.5, s); }
+        ctx.stroke();
+        if (rnd() < 0.4) { ctx.beginPath(); ctx.arc(s * 0.5, s * 0.45, s * 0.12, 0, Math.PI * 2); ctx.fill(); }
+    }
+
+    function magicTop(ctx, L) {
+        const rnd = CM.Tex.rng(1031);
+        // Рамка — тёмный камень с фиолетовым отливом
+        const bg = ctx.createRadialGradient(L.size / 2, L.size / 2, L.size * 0.3, L.size / 2, L.size / 2, L.size * 0.72);
+        bg.addColorStop(0, '#2b2826'); bg.addColorStop(1, '#141210');
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, L.size, L.size);
+        speckle(ctx, 0, 0, L.size, L.size, rnd, ['#1c1a18', '#3d3934', '#0f0e0c'], 7000, 3);
+        marbleVeins(ctx, 0, 0, L.size, L.size, rnd, '#5a544c', 40);
+        // Двойная золотая рамка вокруг поля
+        const gold = ctx.createLinearGradient(0, 0, L.size, L.size);
+        gold.addColorStop(0, '#d8cdb4'); gold.addColorStop(0.5, '#9a8f7a'); gold.addColorStop(1, '#d0c5ad');
+        ctx.strokeStyle = gold;
+        ctx.lineWidth = L.k * 0.035;
+        ctx.strokeRect(L.off - L.k * 0.05, L.off - L.k * 0.05, L.sq * 8 + L.k * 0.1, L.sq * 8 + L.k * 0.1);
+        ctx.lineWidth = L.k * 0.014;
+        const o2 = L.border * 0.12;
+        ctx.strokeRect(o2, o2, L.size - o2 * 2, L.size - o2 * 2);
+        // Клетки: светлый мрамор цвета слоновой кости и чёрный мрамор с золотыми прожилками
+        for (let r = 0; r < 8; r++) {
+            for (let f = 0; f < 8; f++) {
+                const light = (r + f) % 2 === 0;
+                const x = L.off + f * L.sq, y = L.off + r * L.sq;
+                // Каменные плиты: светлый известняк и чёрный сланец, с потёртостями, сколами и швами
+                const g = ctx.createLinearGradient(x, y, x + L.sq, y + L.sq);
+                if (light) { g.addColorStop(0, '#e4ded2'); g.addColorStop(1, '#c9c1b2'); } else { g.addColorStop(0, '#36332f'); g.addColorStop(1, '#1f1d1b'); }
+                ctx.fillStyle = g;
+                ctx.fillRect(x, y, L.sq, L.sq);
+                speckle(ctx, x, y, L.sq, L.sq, rnd, light ? ['#d6cfc1', '#f0ebe1', '#bdb4a3'] : ['#45413c', '#191816', '#55504a'], 420, 2.4);
+                marbleVeins(ctx, x, y, L.sq, L.sq, rnd, light ? '#9d9484' : '#6e685f', 2);
+                // Скол на краю плиты
+                if (rnd() < 0.35) {
+                    ctx.fillStyle = light ? 'rgba(120,110,95,0.35)' : 'rgba(0,0,0,0.45)';
+                    const cx = x + (rnd() < 0.5 ? 0 : L.sq), cy = y + rnd() * L.sq;
+                    ctx.beginPath(); ctx.arc(cx, cy, L.sq * (0.04 + rnd() * 0.06), 0, Math.PI * 2); ctx.fill();
+                }
+                // Фаска плиты: светлая грань сверху-слева, тень снизу-справа, тёмный шов
+                ctx.lineWidth = L.sq * 0.03;
+                ctx.strokeStyle = light ? 'rgba(255,255,255,0.35)' : 'rgba(255,255,255,0.08)';
+                ctx.beginPath(); ctx.moveTo(x + 2, y + L.sq - 2); ctx.lineTo(x + 2, y + 2); ctx.lineTo(x + L.sq - 2, y + 2); ctx.stroke();
+                ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+                ctx.beginPath(); ctx.moveTo(x + L.sq - 2, y + 2); ctx.lineTo(x + L.sq - 2, y + L.sq - 2); ctx.lineTo(x + 2, y + L.sq - 2); ctx.stroke();
+                ctx.strokeStyle = 'rgba(10,8,6,0.7)';
+                ctx.lineWidth = L.sq * 0.012;
+                ctx.strokeRect(x, y, L.sq, L.sq);
+            }
+        }
+        // Руны по кайме — между координатами, золотом с лёгким свечением
+        ctx.save();
+        ctx.strokeStyle = 'rgba(210,200,180,0.45)';
+        ctx.fillStyle = 'rgba(210,200,180,0.45)';
+        ctx.lineWidth = L.border * 0.035;
+        ctx.lineCap = 'round';
+        ctx.shadowColor = 'rgba(0,0,0,0.6)';
+        ctx.shadowBlur = L.border * 0.12;
+        const m = L.border / 2, gs = L.border * 0.11;
+        for (let i = 0; i < 8; i++) {
+            for (const t of [0.17, 0.83]) {
+                const c = L.off + (i + t) * L.sq;
+                for (const [px, py] of [[c, m], [c, L.size - m], [m, c], [L.size - m, c]]) {
+                    ctx.save(); ctx.translate(px, py); runeGlyph(ctx, gs, rnd); ctx.restore();
+                }
+            }
+        }
+        ctx.restore();
+        // По углам — звёзды в кругах
+        const starAt = (cx, cy, R) => {
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.strokeStyle = gold;
+            ctx.lineWidth = R * 0.07;
+            ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.stroke();
+            ctx.beginPath();
+            for (let i = 0; i <= 7; i++) {
+                const a = -Math.PI / 2 + i * (Math.PI * 2 * 3 / 7);
+                ctx[i ? 'lineTo' : 'moveTo'](Math.cos(a) * R * 0.88, Math.sin(a) * R * 0.88);
+            }
+            ctx.stroke();
+            ctx.restore();
+        };
+        for (const [cx, cy] of [[m, m], [L.size - m, m], [m, L.size - m], [L.size - m, L.size - m]]) starAt(cx, cy, L.border * 0.3);
+        drawCoords(ctx, L, '700 {px}px Cinzel, "Playfair Display", Georgia, serif', '#e3d9c4', 'rgba(0,0,0,0.8)');
+    }
+
+    // Свечи на углах рамки и парящий красный кристалл в золотой оправе у края доски
+    function magicDecor(group, env) {
+        const T = THREE;
+        const { mesh } = CM;
+        const wax = new T.MeshPhysicalMaterial({ color: '#f1e6cf', roughness: 0.55, clearcoat: 0.3 });
+        const gold = new T.MeshStandardMaterial({ color: '#d2a24a', roughness: 0.3, metalness: 1 });
+        const flame = new T.MeshStandardMaterial({ color: '#ffd27a', emissive: '#ffb347', emissiveIntensity: 2.4, roughness: 0.5 });
+        const add = (geo, mat, x, y, z, o = {}) => { const m = mesh(geo, mat, x, y, z, o); group.add(m); return m; };
+        const c = env.size / 2 - 0.3;
+        const holder = new T.CylinderGeometry(0.11, 0.14, 0.05, 24);
+        const drip = new T.SphereGeometry(0.03, 10, 8);
+        [[c, c, 0.34], [-c, c, 0.28], [c, -c, 0.28], [-c, -c, 0.34]].forEach(([x, z, h], i) => {
+            add(holder, gold, x, 0.025, z);
+            add(new T.CylinderGeometry(0.055, 0.06, h, 20), wax, x, 0.05 + h / 2, z);
+            add(drip, wax, x + 0.045, 0.05 + h * 0.8, z + 0.02, { s: [0.7, 1.4, 0.7] });
+            add(new T.CylinderGeometry(0.003, 0.003, 0.03, 6), new T.MeshStandardMaterial({ color: '#1a1410' }), x, 0.065 + h, z);
+            const fl = add(new T.SphereGeometry(0.03, 14, 10), flame, x, 0.1 + h, z, { s: [0.75, 1.7, 0.75], shadow: false });
+            fl.castShadow = false;
+            if (i % 2) add(new T.CylinderGeometry(0.04, 0.045, h * 0.7, 18), wax, x + 0.11, 0.05 + h * 0.35, z - 0.05);
+        });
+        // Кристалл у стороны белых, справа от поля — на подставке-кольце
+        const crystalMat = new T.MeshPhysicalMaterial({
+            color: '#ff3b3b', emissive: '#c4101a', emissiveIntensity: 0.9, roughness: 0.08, metalness: 0.1, clearcoat: 1
+        });
+        const cx = env.size / 2 - 0.3, cz = 0;
+        add(new T.CylinderGeometry(0.1, 0.15, 0.06, 6), new T.MeshPhysicalMaterial({ color: '#1b1520', roughness: 0.3, clearcoat: 1 }), cx, 0.03, cz);
+        add(new T.TorusGeometry(0.11, 0.012, 8, 32), gold, cx, 0.07, cz, { rx: Math.PI / 2 });
+        for (let i = 0; i < 3; i++) {
+            const a = i * Math.PI * 2 / 3;
+            add(new T.TorusGeometry(0.1, 0.008, 6, 20, Math.PI * 0.9), gold, cx, 0.17, cz, { ry: a, rz: Math.PI / 2 });
+        }
+        add(new T.OctahedronGeometry(0.1, 0), crystalMat, cx, 0.19, cz, { s: [0.75, 1.15, 0.75] });
+        return {};
+    }
+
     CM.Boards = {
         classic: {
             drawTop: classicTop,
@@ -432,6 +590,13 @@
             corner: 0.6,
             side: '#0f2240', sideRough: 0.5, sideCoat: 0.3, clearcoat: 1, topRough: 0.22, topCoatRough: 0.06,
             light: { hemiSky: '#f3f9ff', hemiGround: '#50698c', hemi: 0.78, sun: '#ffffff', sunI: 2.35, env: 0.8, exposure: 1.0 }
+        },
+        magic: {
+            drawTop: magicTop,
+            decor: magicDecor,
+            // Тёсаный камень, лишь слегка отполированный; свет тёплый, как от свечей
+            side: '#24211e', sideRough: 0.75, clearcoat: 0.15, topRough: 0.7, topCoatRough: 0.4,
+            light: { hemiSky: '#ffe6c4', hemiGround: '#2c1f40', hemi: 0.66, sun: '#ffe1b6', sunI: 2.45, env: 0.62, exposure: 1.02 }
         },
         layout
     };

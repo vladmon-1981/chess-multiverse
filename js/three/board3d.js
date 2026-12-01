@@ -160,7 +160,13 @@
         classic: ['#f7d774', '#fff3c4', '#d9a441', '#ffffff'],
         cars: ['#9e9e9e', '#d6d6d6', '#ffb300', '#ff7043', '#616161'],
         hospital: ['#ff8fb1', '#ffd1e0', '#9be7ff', '#ffffff', '#b388ff'],
-        hockey: ['#ffffff', '#d6efff', '#9fd3ff', '#2f7de1', '#e0262f']
+        hockey: ['#ffffff', '#d6efff', '#9fd3ff', '#2f7de1', '#e0262f'],
+        magic: ['#fff3c4', '#ffd36b', '#c9a2ff', '#8f5bff', '#ffffff']
+    };
+    // Цвета магии сторон: Орден Рассвета — золото, Круг Полуночи — фиолетовое пламя
+    const MAGIC = {
+        w: { main: '#ffcf5c', glow: '#fff1c2', sparks: ['#fff6d6', '#ffd36b', '#ffffff', '#ffb84a'] },
+        b: { main: '#a465ff', glow: '#e4d0ff', sparks: ['#ecdcff', '#a465ff', '#7ef3ff', '#ffffff'] }
     };
     // Салют при победе в хоккее — цветами команды-победителя
     const HOCKEY_WIN = {
@@ -794,6 +800,68 @@
             if (this.lastBoard) this.setPosition(this.lastBoard);
             this.drawHighlights();
             this.warmUp();
+            this.ambientStart();
+        }
+
+        // ---------- Сова над доской («Маги и чародеи») ----------
+        /** Запустить (или остановить при смене темы) редкие пролёты совы над полем. */
+        ambientStart() {
+            clearTimeout(this.owlTimer);
+            this.owlTimer = 0;
+            if (this.owlFlight) this.owlFlight.cancel = true;
+            const spec = CM.Themes3D[this.theme];
+            if (!spec || !spec.makeOwl || this.reduceMotion) return;
+            const theme = this.theme;
+            const next = (first) => {
+                this.owlTimer = setTimeout(() => { if (this.theme === theme) this.flyOwl(next); }, (first ? 7 : 16 + Math.random() * 16) * 1000);
+            };
+            next(true);
+        }
+
+        /** Сова пролетает над доской: машет крыльями, планирует, ныряет к полю, тень скользит по клеткам. */
+        flyOwl(next) {
+            const spec = CM.Themes3D[this.theme];
+            // Не мешаем: вкладка скрыта, доска не на экране или работает кинокамера — попробуем позже
+            if (document.hidden || !this.container.offsetParent || this.lost || this.cineLock || this.cine.w > 0) { next(); return; }
+            const owl = spec.makeOwl();
+            owl.rotation.order = 'YXZ';
+            owl.scale.setScalar(1.25);
+            const wings = {};
+            owl.traverse((o) => { if (o.name === 'wingL' || o.name === 'wingR') wings[o.name] = o; });
+            this.fxGroup.add(owl);
+            const flight = this.owlFlight = { cancel: false };
+            const dir = Math.random() < 0.5 ? 1 : -1;
+            const z0 = (Math.random() - 0.5) * 5, bend = (Math.random() - 0.5) * 3.2;
+            const y0 = 2.4 + Math.random() * 0.6, dip = 0.5 + Math.random() * 0.5;
+            const dur = 5.5 + Math.random();
+            const at = (k, v) => v.set(dir * (-8 + 16 * k), y0 - Math.sin(Math.PI * k) * dip, z0 + Math.sin(Math.PI * k) * bend);
+            const p = new T.Vector3(), q = new T.Vector3();
+            let hooted = false;
+            this.tween(dur, (e, raw) => {
+                if (flight.cancel) { owl.visible = false; return; }
+                at(raw, p); at(Math.min(1, raw + 0.01), q);
+                if (raw >= 0.99) q.copy(p).add(new T.Vector3(dir, 0, 0));
+                owl.position.copy(p);
+                const dx = q.x - p.x, dz = q.z - p.z;
+                owl.rotation.y = Math.atan2(dx, dz);
+                owl.rotation.x = Math.atan2(p.y - q.y, Math.hypot(dx, dz)) * 0.8;
+                owl.rotation.z = -dir * Math.cos(Math.PI * raw) * bend * 0.1;
+                // Взмахи чередуются с планированием
+                const time = raw * dur;
+                const flap = (time % 2.4) < 1.4;
+                const a = flap ? Math.sin(time * 12) * 0.75 : 0.1 + Math.sin(time * 3) * 0.04;
+                if (wings.wingR) wings.wingR.rotation.z = a;
+                if (wings.wingL) wings.wingL.rotation.z = -a;
+                if (!hooted && raw > 0.35) {
+                    hooted = true;
+                    if (this.onAmbient) { try { this.onAmbient('owl'); } catch (err) { /* звук не критичен */ } }
+                }
+            }, Ease.linear).then(() => {
+                this.fxGroup.remove(owl);
+                if (this.owlFlight === flight) this.owlFlight = null;
+                this.requestRender();
+                if (!flight.cancel) next();
+            });
         }
 
         buildBoard(spec) {
@@ -1242,6 +1310,98 @@
                 }, Ease.linear).then(done);
             }
 
+            if (motion === 'float' && !o.knight) {
+                // Каменная фигура поворачивается и со скрежетом скользит по доске, поднимая пыль,
+                // затем снова встаёт лицом к соперникам
+                const turn = 0.16 * pace, back = 0.2 * pace;
+                const glide = dur + 0.12 * pace;
+                const total = turn + glide + back;
+                const dust = p.color === 'w' ? ['#d8d2c4', '#c9c1b0'] : ['#6b6560', '#57524d'];
+                let puff = 0;
+                if (o.onFx) o.onFx('grind');
+                return this.tween(total, (e, raw, dt) => {
+                    const time = raw * total;
+                    const m = p.model;
+                    if (time < turn) {
+                        p.holder.rotation.y = lerpAngle(startYaw, heading, Ease.inOut(time / turn));
+                    } else if (time < turn + glide) {
+                        const k = (time - turn) / glide;
+                        const ke = Ease.inOut(k);
+                        const x = lerp(sx, tx, ke), z = lerp(sz, tz, ke);
+                        p.holder.position.set(x, sy * (1 - ke), z);
+                        p.holder.rotation.y = heading;
+                        // Тяжёлая фигура слегка раскачивается на ходу
+                        m.rotation.z = Math.sin(k * Math.PI * 6) * 0.025;
+                        m.rotation.x = 0.04 * Math.sin(Math.PI * k);
+                        puff -= dt;
+                        if (puff <= 0) {
+                            puff = this.lowPower ? 0.09 : 0.05;
+                            this.burst(x - Math.sin(heading) * 0.25, 0.05, z - Math.cos(heading) * 0.25, { count: 2, speed: 0.3, up: 0.15, gravity: -0.1, life: 0.9, size: 0.22, grow: 1.2, opacity: 0.4, colors: dust });
+                        }
+                        arrive(k);
+                    } else {
+                        p.holder.position.set(tx, 0, tz);
+                        m.rotation.set(0, 0, 0);
+                        p.holder.rotation.y = lerpAngle(heading, endYaw, Ease.inOut((time - turn - glide) / back));
+                        arrive(1);
+                    }
+                }, Ease.linear).then(done);
+            }
+
+            if (motion === 'float') {
+                // Маг взмывает над доской, плывёт по воздуху, оставляя шлейф искр, и плавно опускается.
+                // Скакун прыгает высоко: встаёт на дыбы на взлёте и вытягивается в прыжке
+                const rise = 0.16 * pace, fall = 0.2 * pace;
+                const glide = dur + (o.knight ? 0.12 * pace : 0.05 * pace);
+                const total = rise + glide + fall;
+                const H = o.knight ? 0.8 : 0.36;
+                // Каменный конь прыгает — с копыт сыплется пыль
+                const cols = p.color === 'w' ? ['#d8d2c4', '#c9c1b0', '#e6e0d4'] : ['#6b6560', '#57524d', '#7c766f'];
+                let trail = 0;
+                return this.tween(total, (e, raw, dt) => {
+                    const time = raw * total;
+                    const m = p.model;
+                    let x = sx, z = sz, y;
+                    if (time < rise) {
+                        const k = Ease.out(time / rise);
+                        y = lerp(sy, H * 0.5, k);
+                        p.holder.rotation.y = lerpAngle(startYaw, heading, k);
+                        m.rotation.x = o.knight ? -0.25 * k : 0.06 * k;
+                    } else if (time < rise + glide) {
+                        const k = (time - rise) / glide;
+                        const ke = Ease.inOut(k);
+                        x = lerp(sx, tx, ke); z = lerp(sz, tz, ke);
+                        y = H * 0.5 + Math.sin(Math.PI * k) * H * 0.5 + (o.knight ? 0 : Math.sin(k * Math.PI * 4) * 0.02);
+                        p.holder.rotation.y = heading;
+                        // Конь: на дыбы → вытянулся в прыжке → передними копытами к земле; маг — наклон по ходу
+                        m.rotation.x = o.knight ? -0.25 * Math.cos(Math.PI * k) + 0.05 : 0.06 + 0.06 * Math.sin(Math.PI * k);
+                        m.rotation.z = o.knight ? 0 : Math.sin(k * Math.PI * 2) * 0.04;
+                        arrive(k);
+                    } else {
+                        const k = Ease.inOut((time - rise - glide) / fall);
+                        x = tx; z = tz;
+                        y = lerp(H * 0.5, 0, k);
+                        p.holder.rotation.y = lerpAngle(heading, endYaw, k);
+                        m.rotation.x = (o.knight ? 0.3 : 0.06) * (1 - k);
+                        m.rotation.z = 0;
+                        arrive(1);
+                    }
+                    p.holder.position.set(x, y, z);
+                    trail -= dt;
+                    if (trail <= 0 && time < rise + glide + fall * 0.5) {
+                        // На слабых устройствах (телефоны) шлейф реже
+                        trail = this.lowPower ? 0.07 : 0.04;
+                        this.burst(x, y + 0.1, z, { count: 2, speed: 0.22, up: 0.12, gravity: 1.5, life: 0.6, size: 0.06, colors: cols });
+                    }
+                    if (time >= rise + glide && !p.landed) {
+                        p.landed = true;
+                        // Касание доски — искристое колечко
+                        this.burst(tx, 0.08, tz, { count: 12, speed: 0.9, up: 0.2, gravity: -0.1, life: 1.0, size: 0.3, grow: 1.2, opacity: 0.45, colors: cols });
+                        this.shake(0.05);
+                    }
+                }, Ease.linear).then(() => { p.landed = false; done(); });
+            }
+
             if (motion === 'hop') {
                 // Персонажи скачут: несколько прыжков с «приплющиванием»
                 const hops = Math.max(1, Math.min(3, Math.round(dist)));
@@ -1293,6 +1453,7 @@
             if (this.theme === 'classic') this.fxShatter(victim, x, z, dx, dz, strong, fx);
             else if (this.theme === 'cars') this.fxCrash(victim, x, z, dx, dz, strong, fx);
             else if (this.theme === 'hockey') this.fxCheck(victim, x, z, dx, dz, strong, fx);
+            else if (this.theme === 'magic') this.fxSmash(victim, attacker, x, z, dx, dz, strong, fx);
             else this.fxZap(victim, attacker, x, z, dx, dz, strong, fx);
         }
 
@@ -1444,6 +1605,48 @@
                 this.shockwave(px, pz, victim.color === 'b' ? '#b04dff' : '#9be7ff');
                 this.burst(px, py + h * 0.7, pz, { count: 1, speed: 0, up: 1.6, gravity: -0.6, life: 1.5, size: 0.5, colors: ['#e8fbff'], additive: true });
                 this.burst(px, py + h * 0.7, pz, { count: 6, speed: 0.4, up: 1.3, gravity: -0.5, life: 1.3, size: 0.12, colors: ['#bdf3ff', '#ffffff'], additive: true });
+                this.removeVictim(victim);
+            });
+        }
+
+        /**
+         * «Маги и чародеи»: каменные шахматы. Удар — жертву встряхивает и отбрасывает назад, по ней
+         * бегут трещины, и она разлетается на каменные обломки в облаке пыли.
+         */
+        fxSmash(victim, attacker, x, z, dx, dz, strong, fx) {
+            const h = victim.height || 1;
+            const light = victim.color === 'w';
+            const stone = light ? ['#efe9dc', '#d9d2c3', '#c6bdab', '#f6f2ea'] : ['#4b4744', '#3a3734', '#5e5954', '#2c2a28'];
+            const dust = light ? ['#d8d2c4', '#c9c1b0', '#e6e0d4'] : ['#6b6560', '#57524d', '#7c766f'];
+            fx('impact');
+            this.shake(strong ? 0.2 : 0.11);
+            this.flash(x, 0.8, z, '#fff3dc', strong ? 26 : 18);
+            this.burst(x + dx * 0.1, h * 0.55, z + dz * 0.1, { count: 16, speed: 2.4, up: 1, gravity: 9, life: 0.4, size: 0.05, colors: ['#fff4dd', '#ffffff'], additive: true });
+            const base = victim.holder.position.clone();
+            // Удар: фигуру качает назад, она проскальзывает и трясётся
+            this.tween(strong ? 0.42 : 0.3, (e, raw) => {
+                const k = Ease.out(Math.min(1, raw * 2));
+                victim.holder.position.set(base.x + dx * 0.25 * k + (Math.random() - 0.5) * 0.03, 0, base.z + dz * 0.25 * k + (Math.random() - 0.5) * 0.03);
+                const tilt = Math.sin(Math.min(1, raw * 1.6) * Math.PI) * 0.32;
+                victim.model.rotation.x = dz * tilt;
+                victim.model.rotation.z = -dx * tilt;
+            }, Ease.linear).then(() => {
+                fx('smash');
+                const pp = victim.holder.position;
+                this.shockwave(pp.x, pp.z, light ? '#d9d2c3' : '#6b6560', { normal: true });
+                // Каменные обломки — крупные и мелкие
+                const n = strong ? 36 : 26;
+                for (let i = 0; i < n; i++) {
+                    const a = Math.random() * Math.PI * 2, sp = 0.6 + Math.random() * 1.8;
+                    this.spawnDebris(
+                        pp.x + (Math.random() - 0.5) * 0.3, 0.08 + Math.random() * h * 0.9, pp.z + (Math.random() - 0.5) * 0.3,
+                        Math.cos(a) * sp + dx * 1.6, 1.0 + Math.random() * 2.4, Math.sin(a) * sp + dz * 1.6,
+                        stone[i % stone.length], i < 8 ? 1.6 + Math.random() * 0.8 : 0.7 + Math.random() * 0.8);
+                }
+                // Облако каменной пыли
+                this.burst(pp.x, 0.2, pp.z, { count: strong ? 26 : 18, speed: 1.1, up: 0.5, gravity: -0.15, life: 1.8, size: 0.55, grow: 1.4, opacity: 0.55, colors: dust });
+                this.burst(pp.x, h * 0.5, pp.z, { count: 30, speed: 2.2, up: 1.2, gravity: 6, life: 0.7, size: 0.05, colors: stone });
+                victim.holder.visible = false;
                 this.removeVictim(victim);
             });
         }
@@ -1851,6 +2054,7 @@
                 setTimeout(() => {
                     const x = (Math.random() - 0.5) * 6, z = (Math.random() - 0.5) * 6;
                     const colors = this.theme === 'hockey' ? HOCKEY_WIN[winnerColor]
+                        : this.theme === 'magic' ? MAGIC[winnerColor].sparks
                         : winnerColor === 'w' ? ['#fff8e1', '#ffd54f', '#ffffff', '#ffe082'] : ['#b388ff', '#ff5252', '#ffd740', '#40c4ff'];
                     this.burst(x, 1.2 + Math.random(), z, { count: 60, speed: 3.2, up: 0.6, gravity: 2.2, life: 1.4, size: 0.14, colors });
                 }, i * 260);
@@ -1874,7 +2078,8 @@
                 classic: { last: 'rgba(255,214,90,0.42)', sel: 'rgba(120,200,255,0.5)', dot: 'rgba(30,20,10,0.38)', cap: 'rgba(200,40,40,0.55)' },
                 cars: { last: 'rgba(255,225,77,0.45)', sel: 'rgba(80,220,255,0.5)', dot: 'rgba(15,15,20,0.42)', cap: 'rgba(230,30,30,0.6)' },
                 hospital: { last: 'rgba(255,200,90,0.45)', sel: 'rgba(120,120,255,0.42)', dot: 'rgba(20,80,90,0.42)', cap: 'rgba(230,50,80,0.55)' },
-                hockey: { last: 'rgba(255,196,40,0.48)', sel: 'rgba(40,140,255,0.45)', dot: 'rgba(12,40,80,0.45)', cap: 'rgba(225,30,40,0.62)' }
+                hockey: { last: 'rgba(255,196,40,0.48)', sel: 'rgba(40,140,255,0.45)', dot: 'rgba(12,40,80,0.45)', cap: 'rgba(225,30,40,0.62)' },
+                magic: { last: 'rgba(255,200,90,0.4)', sel: 'rgba(170,110,255,0.5)', dot: 'rgba(160,110,255,0.55)', cap: 'rgba(230,50,90,0.6)' }
             }[this.theme || 'classic'];
             if (H.last) {
                 ctx.fillStyle = pal.last;
@@ -2131,6 +2336,7 @@
         }
 
         dispose() {
+            clearTimeout(this.owlTimer);
             if (this.ro) this.ro.disconnect();
             window.removeEventListener('pointermove', this.onPointerMove);
             window.removeEventListener('pointerup', this.onPointerUp);
@@ -2179,7 +2385,8 @@
             const tpl = CM.getTemplate(theme, color, type);
             const model = tpl.clone(true);
             const spec = CM.Themes3D[theme];
-            const yaw = spec.portraitYaw !== undefined ? spec.portraitYaw : (spec.yaw ? spec.yaw(type, color) : 0) + 0.3;
+            const yaw = typeof spec.portraitYaw === 'function' ? spec.portraitYaw(type, color)
+                : spec.portraitYaw !== undefined ? spec.portraitYaw : (spec.yaw ? spec.yaw(type, color) : 0) + 0.3;
             model.rotation.y = yaw;
             this.scene.add(model);
             const box = new T.Box3().setFromObject(model);

@@ -20,6 +20,7 @@ struct ChessSceneView: UIViewRepresentable {
         context.coordinator.scene = scene
         scene.onImpact = { [weak viewModel] in viewModel?.sceneImpact() }
         scene.onSlideStop = { [weak viewModel] in viewModel?.announcer.playEffect("stop") }
+        scene.onAmbient = { [weak viewModel] name in viewModel?.announcer.playEffect(name) }
         scnView.scene = scene.scnScene
         scnView.backgroundColor = transparentBackground ? .clear : UIColor(white: 0.08, alpha: 1)
         scnView.isOpaque = !transparentBackground
@@ -46,12 +47,14 @@ struct ChessSceneView: UIViewRepresentable {
 
         #endif
 
+        scene.setOrientation(viewModel.orientation)
         scene.setTheme(viewModel.theme)
         if let img = backdrop?(viewModel.theme) { scene.scnScene.background.contents = img }
-        scene.setOrientation(viewModel.orientation)
         scene.setPosition(viewModel.board)
-        scene.setCameraPreset(viewModel.settings.cameraPreset)
+        scene.setCameraPreset(viewModel.settings.cameraPreset, animated: false)
         context.coordinator.lastPreset = viewModel.settings.cameraPreset
+        context.coordinator.lastTheme = viewModel.theme
+        context.coordinator.lastOrientation = viewModel.orientation
         context.coordinator.scnView = scnView
         camera.scene = scene
         scnView.prepare([scene.scnScene]) { _ in }
@@ -71,7 +74,12 @@ struct ChessSceneView: UIViewRepresentable {
         }
         var orientationChanged = false
         if coordinator.lastOrientation != viewModel.orientation {
-            scene.setOrientation(viewModel.orientation)
+            if themeChanged || !coordinator.firstUpdateDone {
+                scene.setOrientation(viewModel.orientation)
+            } else {
+                // Плавный разворот всего стола (веб-сцена); фигуры перестроятся по окончании
+                scene.flip(to: viewModel.orientation, board: viewModel.board)
+            }
             coordinator.lastOrientation = viewModel.orientation
             orientationChanged = true
         }
@@ -81,12 +89,13 @@ struct ChessSceneView: UIViewRepresentable {
         let move = viewModel.lastMove
         let moveChanged = move?.from != coordinator.lastAnimatedMove?.from || move?.to != coordinator.lastAnimatedMove?.to
         if themeChanged || orientationChanged {
-            scene.setPosition(viewModel.board)
+            if !scene.isFlipping { scene.setPosition(viewModel.board) }
             coordinator.lastAnimatedMove = move
         } else if let move, moveChanged {
             let animated = scene.animateMove(from: move.from, to: move.to, promoted: false,
                                          cinematic: viewModel.settings.cinematic,
                                          captureFx: viewModel.settings.captureFx) { [weak viewModel, weak scene] in
+                viewModel?.motionFinished()
                 // Превращение пешки: после анимации перестраиваем фигуры, чтобы пешка стала новой фигурой.
                 guard let viewModel, let scene, move.to.row == 0 || move.to.row == 7 else { return }
                 scene.setPosition(viewModel.board)

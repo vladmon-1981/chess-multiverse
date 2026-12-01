@@ -5,14 +5,14 @@
   на моделях и текстурах, ни реплик из чужих произведений. Темы называются «Гонки» / Racing, «Ветклиника» /
   Vet Clinic, «Хоккей» / Hockey (вымышленные «Ледяные Лисы» и «Полярные Ястребы»). Новые имена, команды и эмблемы
   придумывать свои. Дизайн (цвета, модели, анимации, звуки) при этом сохранять.
-- Внутренние ключи тем `cars`, `hospital`, `hockey` не переименовывать: по ним хранится выбор пользователя.
+- Внутренние ключи тем `cars`, `hospital`, `hockey`, `magic` не переименовывать: по ним хранится выбор пользователя.
 - Команда подписи — платная `646ZQ353UC` (решение владельца 28.10.2026, в `project.yml`). Bundle id
   `com.chessmultiverse.app` без решения владельца не менять. В симуляторе — по одной сборке и одному симулятору.
 
 ## Где что лежит
 - Веб: `index.html`, `js/`, `css/`; iOS-обёртка `ios/ChessMultiverse3D` (WKWebView, веб копируется в бандл).
 - App Store: `ios/ChessMultiverse3D/AppStore/README.md` (риски, чек-лист), `check_metadata.py`, `shoot.sh`.
-- Тексты вселенных: `js/themes.js` (ru) и `js/i18n-en.js` (en); имена фигур — в `js/three/{cars,hospital,hockey}.js`.
+- Тексты вселенных: `js/themes.js` (ru) и `js/i18n-en.js` (en); имена фигур — в `js/three/{cars,hospital,hockey,magic}.js`.
 
 ## Открытые вопросы
 - Решение владельца (23.10.2026): молния на машинке-короле и иконке заменена гоночной полосой (сделано); глаза на лобовом стекле оставить, маски вратарей не трогать.
@@ -65,7 +65,11 @@
   `-autoGame classic|cars|hospital|hockey -autoMoves "e2e4 e7e5 …"`).
 - Установка на Apple TV: `scripts/tv_install.sh` (телевизор сначала спарить в Xcode → Devices; VPN на Маке выключить). Архив для App Store: `scripts/tv_archive.sh`
   (профиль `ChessGM tvOS AppStore` создаёт `scripts/asc_tv_profile.py`, действует до 2027-10-31); архив и IPA лежат в `~/Projects/ios-release-tmp/`. Выгружено в App Store Connect 17.11.2026 (сборка tvOS 1.2.0 (20261117), VALID), внутренняя группа TestFlight «Владелец» (vladmon1981kz@gmail.com), платформа tvOS добавлена (черновик версии 1.2.0, PREPARE_FOR_SUBMISSION, на проверку не отправлялся).
-- Нет: Pro/StoreKit (онлайн на tvOS пока без лимита), голос и локализации веба, карточка tvOS в App Store Connect (тот же bundle id `com.chessmultiverse.app`;
+- Выгрузка iOS (с 01.12.2026): архив `xcodebuild … -scheme ChessMultiverse3D -destination generic/platform=iOS archive CODE_SIGN_STYLE=Manual
+  CODE_SIGN_IDENTITY="Apple Distribution" PROVISIONING_PROFILE_SPECIFIER="ChessGM iOS AppStore" DEVELOPMENT_TEAM=646ZQ353UC`, затем
+  `-exportArchive` с `~/Projects/ios-release-tmp/ExportUpload-ios.plist` и ключом ASC. Старый профиль iOS не содержал текущий сертификат —
+  профиль «ChessGM iOS AppStore» сделан через API функциями `scripts/asc_tv_profile.py`. Вывод выгрузки не пускать в `head`: обрывает выгрузку.
+- Нет: Pro/StoreKit (онлайн на tvOS пока без лимита), карточка tvOS в App Store Connect (тот же bundle id `com.chessmultiverse.app`;
   нужна версия платформы tvOS и тексты/кадры), проверка на живом Apple TV и пультом (свайпы).
 - Подсказка внизу игрового экрана налезает на край доски — поправить после проверки пультом.
 
@@ -88,6 +92,11 @@
 - Ракурс по умолчанию — по фото владельца 12.11: `presetElevation` normal = база−22° (гонки 28°), в альбоме `presetZoom` 0.93.
 - Глиф в кружке центрировать по `measureText().actualBoundingBox*`: в Apple Symbols на iOS он смещён вниз-вправо, в Chrome не видно.
 
+## Язык интерфейса (с 01.12.2026)
+- По умолчанию — язык системы (решение владельца 01.12.2026: «по умолчанию так и оставить»). В настройках «🌐 Язык»
+  (Русский / English) выбор сохраняется в `chess-lang` и сильнее системного; смена перезагружает страницу,
+  посреди партии сначала спрашивает. Порядок в `js/i18n.js`: `?lang=` → `chess-lang` → система.
+
 ## Диктор: записанный нейроголос (с 12.11.2026)
 - Реплики диктора записаны бесплатным Piper (без интернета): ru — Ирина (женский) и Руслан (мужской),
   en — hfc_female / hfc_male. Файлы `voice/<lang>-<f|m>/<ключ>.m4a`, список — `voice/manifest.js`.
@@ -97,6 +106,8 @@
   `tools/voice_phrases.js`, `voicePhrases()` → `phrases_<lang>.json`, затем `tools/gen_voice.py` (докладывает
   только новые). Иначе новая фраза пропадёт из записанного голоса (`speak` берёт только записанные варианты).
 - Имя игрока не записывается: в pvp записанный диктор говорит `win` вместо `pvpWin`.
+- Модели Piper лежат в `~/Models/piper-voices` (4 голоса), пакет — `pip install piper-tts` в отдельном venv на python3.11.
+  Фразы из браузера проще всего забрать POST-запросом на маленький локальный приёмник (fetch `mode:'no-cors'`).
 - Лицензия русских голосов Piper не выяснена до конца (часть обучена на данных «только некоммерческое»).
 
 ## Доска почёта (с 12.11.2026)
@@ -136,10 +147,32 @@
 - В кадре меню видно поле «Как тебя зовут?» с именем на телефоне.
 
 ## tvOS: устройство игрового экрана (17.11.2026)
-- Фокус в `TVGameView`: `enum Field { board, bar(i), overlay(i) }`; при открытом оверлее доска и панель `.disabled`. Кнопка Menu пульта = пауза (root `onExitCommand`).
-- Голос: клипы `voice/ru-m|ru-f` в ресурсах, ключ как в `js/sounds.js`; темы — `tvOS/Resources/themes.json` (генератор `tools/gen_tv_themes.js`).
+- Фокус в `TVGameView`: `enum Field { board, bar(i), overlay(i) }`; при открытом оверлее доска и панель `.disabled`. Кнопка Play/Pause = меню паузы, Menu («Назад») = сразу в главное меню (18.11.2026).
+- Голос: клипы `voice/ru-m|ru-f|en-m|en-f` в ресурсах, ключ как в `js/sounds.js`. Тексты — `node tools/gen_tv_themes.js` →
+  `tvOS/Resources/themes.json` (ru), `themes_en.json`, `strings_en.json` (словарь I18N.en веба). Перезапускать после правок `themes.js`/`i18n-en.js`.
+- Язык (с 01.12.2026): как в вебе — по умолчанию система, «🌐 Язык» в настройках (только вне партии), ключ `chess-lang` в UserDefaults.
+  Перевод — `L("русский текст")` / `L("… {name} …", ["name": x])` (`Theme/ThemeData.swift`), словарь = strings_en.json + `TVLang.extra`
+  (надписи только Apple TV). Новую русскую надпись на tvOS оборачивать в `L()` и, если её нет в вебе, добавлять в `TVLang.extra`.
+  Шрифт заголовка «Магов» — Cinzel (без кириллицы), по-русски Playfair Display.
+- Вселенные из веба на tvOS: модели — `tools/export_tv_scene.html?only=<тема>` (сервер `tools/tv_scene_server.py`, порт 8010) → `Resources/webscene/<тема>.scene`
+  (у magic там же сова `owl`); фон меню/игры — `ONLY="magic:magic:game" tools/tv_backdrops.sh`. Движения (`float`, `fxSmash`, `flyOwl`) переписаны
+  вручную в `Scene3D/ChessScene.swift`, звуки — в `Sound/SoundEngine.swift` (рецепты `magic`). `UIColor(hex: UInt32)` живёт в ChessScene.swift: его компилирует и iOS-цель.
+- Проверка без пульта (DEBUG): `xcrun simctl launch <udid> com.chessmultiverse.app -chess-lang en|ru -autoGame <тема> -autoMoves "e2e4 d7d5 e4d5"`, `-autoSettings`, `-autoScreen pve|pvp`.
+- Грабля (01.12.2026): после взятия доска засвечивалась золотом до конца партии — вспышка `flashNode` (4000) иногда оставалась включённой.
+  Теперь `impactFlair` гасит её ещё и таймером. Если засветка вернётся — смотреть свет, а не материалы.
+- Грабля: частицы SceneKit без `particleImage` рисуются квадратами — для пыли брать `softDot`.
+- Грабля: среду симулятора tvOS могут удалить при чистке диска — «CM TV» становится unavailable; лечится `xcodebuild -downloadPlatform tvOS`.
+- Грабля выгрузки: `-authenticationKeyPath` должен быть абсолютным путём (в `asc.env` путь к ключу относительный).
 - Не проверено на живом пульте: свайпы, фокус панели, режим камеры, звук. Номер сборки поднимать в `project-tvos.yml` перед каждой выгрузкой.
 
 ## Сеть: лобби (17.11.2026)
 - Сервер держит список `lobby` (pid → клиент). Клиент встаёт `{"t":"lobby"}`, получает `players`, зовёт `invite{to,tc}`, ответ `accept/decline`. Сокет ожидающего может умереть — клиенты (веб и tvOS) переподключаются сами; без этого «ждать соперника» не работает.
 - В `online.js` `open()` вызывает `close()`, которая сбрасывает `inLobby` — флаг выставлять после `open()`.
+
+## Вселенная «Маги и чародеи» (с 01.12.2026, веб и Apple TV)
+- Название — решение владельца 01.12.2026: «Маги и чародеи». Стиль «как Гарри Поттер», но без чужих названий, школ, факультетов, персонажей и цитат.
+  Образец фигур — `docs/magic-reference.png`. Конь — всадник с копьём на коне (так сказал владелец).
+- С 01.12.2026 (просьба владельца «ближе к шахматам из первого фильма»): фигуры — тёсаный камень (известняк / тёмный сланец, общая текстура `stoneMaps`), пешки — воины в глухих шлемах со щитом и копьём, король с мечом, у коня налобник и всадник в глухом шлеме; доска — каменные плиты со сколами. Точную копию фильмовых фигур не делать — стиль, не копия.
+- Модели `js/three/magic.js` (там же `makeOwl`), доска `magicTop`/`magicDecor` в `boards.js`, сова `flyOwl` в `board3d.js`. Ходы: `motion: 'float'` — фигура скользит по полу с пылью и звуком `grind`, конь прыгает; взятие `fxSmash` — удар, жертва отъезжает и разлетается каменными обломками (`smash`).
+  `portraitYaw` у темы может быть функцией `(type, color)` — коню нужен профиль на снимках меню.
+- На Apple TV — с 01.12.2026 (модели из веб-выгрузки, скольжение с пылью, каменные обломки, сова, свечи на фоне).

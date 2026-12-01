@@ -92,7 +92,8 @@ final class SoundEngine: NSObject, SoundAnnouncing, AVSpeechSynthesizerDelegate,
 
     func clipURL(for text: String) -> URL? {
         let key = Self.clipKey(Self.clean(text))
-        return Bundle.main.url(forResource: key, withExtension: "m4a", subdirectory: voiceKind == "female" ? "ru-f" : "ru-m")
+        let lang = Lang.isEn ? "en" : "ru"
+        return Bundle.main.url(forResource: key, withExtension: "m4a", subdirectory: "\(lang)-" + (voiceKind == "female" ? "f" : "m"))
     }
 
     func hasClip(_ text: String) -> Bool { clipURL(for: text) != nil }
@@ -115,7 +116,7 @@ final class SoundEngine: NSObject, SoundAnnouncing, AVSpeechSynthesizerDelegate,
         guard voiceEnabled, !text.isEmpty else { return }
         if let url = clipURL(for: text) { playClip(url); return }
         let utterance = AVSpeechUtterance(string: text)
-        utterance.voice = AVSpeechSynthesisVoice(language: "ru-RU")
+        utterance.voice = AVSpeechSynthesisVoice(language: Lang.isEn ? "en-US" : "ru-RU")
         utterance.rate = Float(max(0.3, min(0.6, rate)))
         utterance.pitchMultiplier = Float(max(0.5, min(2.0, pitch)))
         speech.speak(utterance)
@@ -175,6 +176,7 @@ enum SoundRecipes {
         case .cars: table = cars
         case .hospital: table = hospital
         case .hockey: table = hockey
+        case .magic: table = magic
         }
         return table[name] ?? common[name]
     }
@@ -510,6 +512,80 @@ enum SoundRecipes {
             for i in 0..<8 { S.clap(t + 1.4 + Double(i) * 0.16 + Double.random(in: 0...0.05), g: 0.08) }
             S.chord(t + 1.5, ["C4", "F4", "A4"]) { x, f, _ in S.organ(x, f, dur: 0.8, g: 0.025) }
             S.chord(t + 2.3, ["C4", "E4", "G4"]) { x, f, _ in S.organ(x, f, dur: 1.2, g: 0.025) }
+        }
+    ]
+
+    // Маги и чародеи — порт MAGIC из js/sounds.js: колокольчики и орган, каменный скрежет и грохот
+    static let magic: [String: SoundRecipe] = [
+        "select": { S, t in S.bell(t, hz("E6") * rnd(0.02), dur: 0.6, g: 0.06, send: 0.45) },
+        // Каменная фигура скользит по полу: скрежет камня о камень и тихий звон
+        "move": { S, t in
+            S.noise(t, dur: 0.9, g: 0.16, a: 0.08, filters: [.bp(260, to: 420, q: 2.5)], send: 0.25)
+            S.noise(t, dur: 0.8, g: 0.06, a: 0.1, filters: [.bp(1400, to: 900, q: 4)], send: 0.2)
+            S.tone(t, .saw, f: 48, dur: 0.8, g: 0.04, a: 0.08, send: 0.2, filter: .lp(200))
+            for (i, n) in ["C6", "E6", "G6"].enumerated() { S.bell(t + 0.05 + Double(i) * 0.07, hz(n) * rnd(0.01), dur: 0.6, g: 0.025, send: 0.55) }
+        },
+        "hit": { S, t in
+            S.tone(t, .sine, f: 220, f2: 90, dur: 0.35, g: 0.25, send: 0.3)
+            S.bell(t, hz("A5"), dur: 1.2, g: 0.08, send: 0.5)
+        },
+        // Фигура разлетается на камни: треск, грохот и осыпь
+        "smash": { S, t in
+            S.kick(t, g: 0.6)
+            S.noise(t, dur: 0.5, g: 0.36, filters: [.lp(3500, to: 300, q: 0.7)], send: 0.35)
+            S.tone(t, .sine, f: 70, f2: 32, dur: 0.8, g: 0.3, send: 0.3)
+            for i in 0..<12 {
+                S.noise(t + 0.1 + Double(i) * 0.06 * rnd(0.8), dur: 0.03, g: 0.12 * rnd(0.6), filters: [.bp(2500 * rnd(0.6), q: 3)], send: 0.25)
+            }
+        },
+        "castle": { S, t in
+            S.organ(t, hz("C4"), dur: 0.4, g: 0.06, send: 0.5)
+            S.organ(t + 0.18, hz("G4"), dur: 0.5, g: 0.06, send: 0.5)
+            S.noise(t, dur: 0.5, g: 0.08, a: 0.15, filters: [.bp(600, to: 2200, q: 1.5)], send: 0.4)
+        },
+        // Тревожный тритон колоколов
+        "check": { S, t in
+            S.bell(t, hz("C6"), dur: 1.6, g: 0.16, send: 0.5)
+            S.bell(t + 0.16, hz("F#6"), dur: 1.4, g: 0.12, send: 0.5)
+            S.tone(t, .sine, f: 70, dur: 0.8, g: 0.12, a: 0.05, send: 0.4)
+        },
+        "promote": { S, t in
+            for (i, n) in ["C6", "E6", "G6", "C7", "E7", "G7"].enumerated() { S.bell(t + Double(i) * 0.07, hz(n), dur: 1.1, g: 0.06, send: 0.6) }
+            S.chord(t + 0.45, ["C4", "E4", "G4", "C5"]) { x, f, _ in S.organ(x, f, dur: 1.2, g: 0.035, send: 0.6) }
+        },
+        "illegal": { S, t in
+            S.tone(t, .triangle, f: 233, f2: 180, dur: 0.14, g: 0.16, send: 0.2)
+            S.tone(t + 0.14, .triangle, f: 208, f2: 150, dur: 0.16, g: 0.14, send: 0.2)
+        },
+        // Таинственное вступление: органный аккорд и мерцание колокольчиков
+        "start": { S, t in
+            S.chord(t, ["D3", "A3", "D4", "F4"]) { x, f, _ in S.organ(x, f, dur: 1.6, g: 0.035, send: 0.6) }
+            for (i, n) in ["A5", "D6", "F6", "A6", "D7"].enumerated() { S.bell(t + 0.25 + Double(i) * 0.11, hz(n), dur: 1.2, g: 0.05, send: 0.6) }
+        },
+        "win": { S, t in
+            for (i, n) in ["D5", "F#5", "A5", "D6", "A5", "D6", "F#6"].enumerated() { S.bell(t + Double(i) * 0.13, hz(n), dur: 1.0, g: 0.08, send: 0.5) }
+            S.chord(t + 0.95, ["D3", "A3", "D4", "F#4", "A4"]) { x, f, _ in S.organ(x, f, dur: 2.2, g: 0.04, send: 0.6) }
+            for i in 0..<12 { S.bell(t + 1.0 + Double(i) * 0.08 + Double.random(in: 0..<0.03), hz("D7") * (1 + Double.random(in: 0..<1)), dur: 0.6, g: 0.025, send: 0.7) }
+            S.timpani(t + 0.95, f: 73, g: 0.35)
+        },
+        "lose": { S, t in
+            S.chord(t, ["D3", "F3", "A3"]) { x, f, _ in S.organ(x, f, dur: 2.4, g: 0.04, send: 0.6) }
+            S.chord(t + 1.2, ["C#3", "E3", "G3"]) { x, f, _ in S.organ(x, f, dur: 2.4, g: 0.04, send: 0.6) }
+            for (i, n) in ["A5", "F5", "D5", "A4"].enumerated() { S.bell(t + 0.3 + Double(i) * 0.35, hz(n), dur: 1.4, g: 0.05, send: 0.6) }
+            S.noise(t + 1.0, dur: 1.6, g: 0.05, a: 0.6, filters: [.lp(700)], send: 0.6)
+        },
+        // Сова: два мягких «уху» и шелест крыльев
+        "owl": { S, t in
+            for (i, d) in [0.0, 0.42].enumerated() {
+                S.tone(t + d, .sine, f: i == 1 ? 330 : 370, f2: i == 1 ? 300 : 340, dur: 0.34, g: 0.045, a: 0.06, d: 0.25,
+                       vib: 25, vibRate: 9, send: 0.6, filter: .lp(900))
+            }
+            S.noise(t + 0.9, dur: 0.5, g: 0.04, a: 0.15, filters: [.bp(700, to: 1800, q: 1.4)], send: 0.4)
+        },
+        "draw": { S, t in
+            S.bell(t, hz("A5"), dur: 1.3, g: 0.08, send: 0.5)
+            S.bell(t + 0.35, hz("D6"), dur: 1.3, g: 0.08, send: 0.5)
+            S.chord(t + 0.7, ["D4", "A4", "D5"]) { x, f, _ in S.organ(x, f, dur: 1.4, g: 0.035, send: 0.5) }
         }
     ]
 }

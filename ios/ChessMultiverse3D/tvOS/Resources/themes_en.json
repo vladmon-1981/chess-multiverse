@@ -1,0 +1,537 @@
+{
+ "classic": {
+  "name": "Classic",
+  "tagline": "Ivory and ebony",
+  "sides": {
+   "w": "White",
+   "b": "Black"
+  },
+  "pieceNames": {
+   "w": {
+    "k": "King",
+    "q": "Queen",
+    "r": "Rook",
+    "b": "Bishop",
+    "n": "Knight",
+    "p": "Pawn"
+   },
+   "b": {
+    "k": "King",
+    "q": "Queen",
+    "r": "Rook",
+    "b": "Bishop",
+    "n": "Knight",
+    "p": "Pawn"
+   }
+  },
+  "texts": {
+   "start": "The game begins. Good luck!",
+   "yourMove": "Your move",
+   "sideMove": "{0} to move",
+   "thinking": "The computer is thinking",
+   "check": "Check!",
+   "checkBanner": "Check!",
+   "mateBanner": "Checkmate!",
+   "win": {
+    "title": "Victory!",
+    "sub": "A brilliant game: the enemy king has fallen."
+   },
+   "lose": {
+    "title": "Defeat",
+    "sub": "Your king has fallen. Ready for a rematch?"
+   },
+   "pvpWin": {
+    "title": "Checkmate!",
+    "sub": "{0} wins the game!"
+   },
+   "draw": {
+    "title": "Draw",
+    "sub": "A worthy game: the sides were equal."
+   }
+  },
+  "voice": {
+   "rate": 0.95,
+   "pitch": 0.95,
+   "gender": "female",
+   "start": [
+    "The game begins. Good luck!",
+    "Welcome to the board. The game begins."
+   ],
+   "check": "Check!",
+   "win": "Checkmate! Victory!",
+   "lose": "Checkmate. You lost.",
+   "pvpWin": "Checkmate! {0} wins!",
+   "draw": "Draw.",
+   "resignWin": "Your opponent resigned. Victory!",
+   "resignLose": "You resigned.",
+   "comments": {
+    "moveChance": 0.25,
+    "move": [
+     "{side} develop their game.",
+     "A quiet move. The {actor} takes up a new post.",
+     "Interesting... the position is getting sharper.",
+     "{side} are preparing a plan. Let us see how {opp} respond.",
+     "The fight for the centre goes on.",
+     "Hmm, a curious choice!"
+    ],
+    "capture": [
+     "An exchange! The {actor} captures, and the {victim} leaves the board.",
+     "The {victim} is gone. {side} win material.",
+     "A capture! The balance shifts.",
+     "A precise blow! {side} win a piece."
+    ],
+    "bigCapture": [
+     "Wow! The {victim} is lost! A serious blow for {opp}!",
+     "A big loss: the {victim} leaves the board!",
+     "Oh! You do not give that piece away for free!"
+    ],
+    "check": [
+     "Check! {side} go after the king!",
+     "Check! The king must find shelter, fast.",
+     "Check! {opp} are under pressure!"
+    ],
+    "castle": [
+     "{side} castle. The king is safe.",
+     "Castling! The king tucks away."
+    ],
+    "promote": [
+     "The pawn has reached the last rank and becomes a new piece!",
+     "Promotion! A strong new piece joins the game!"
+    ]
+   }
+  }
+ },
+ "cars": {
+  "name": "Racing",
+  "tagline": "Team Apex vs. the rivals",
+  "sides": {
+   "w": "Team Apex",
+   "b": "Rivals"
+  },
+  "pieceNames": {
+   "w": {
+    "k": "Red Arrow",
+    "q": "Azure",
+    "r": "Thunder",
+    "b": "Captain Blue",
+    "n": "Rusty",
+    "p": "Lemon"
+   },
+   "b": {
+    "k": "Emerald",
+    "q": "Shadow",
+    "r": "Reaper",
+    "b": "Micro",
+    "n": "Neon",
+    "p": "Tractor"
+   }
+  },
+  "texts": {
+   "start": "Ready, set, go!",
+   "yourMove": "Your move: hit the gas!",
+   "sideMove": "Driving: {0}",
+   "thinking": "The rival is picking a line",
+   "check": "Check! The king needs a pit stop!",
+   "checkBanner": "Check!",
+   "mateBanner": "Finish!",
+   "win": {
+    "title": "Victory!",
+    "sub": "The Grand Prix is yours! The cup is yours!"
+   },
+   "lose": {
+    "title": "Out of the race",
+    "sub": "The rival crossed the line first. Rematch?"
+   },
+   "pvpWin": {
+    "title": "Finish!",
+    "sub": "{0} crosses the line first!"
+   },
+   "draw": {
+    "title": "Photo finish",
+    "sub": "A draw: nobody crossed the line first."
+   }
+  },
+  "voice": {
+   "rate": 1.08,
+   "pitch": 1.05,
+   "gender": "male",
+   "start": [
+    "Ready, set, go!",
+    "Engines roaring! The race begins!"
+   ],
+   "check": "Check!",
+   "win": "Finish line! Victory!",
+   "lose": "Oh no... Out of the race.",
+   "pvpWin": "Finish! {0} wins!",
+   "draw": "Photo finish! It is a draw!",
+   "resignWin": "Your rival is out of the race. Victory!",
+   "resignLose": "You are out of the race.",
+   "comments": {
+    "moveChance": 0.35,
+    "move": [
+     "{actor} moves into position!",
+     "{side} step on the gas!",
+     "A sharp turn! Tyres screeching!",
+     "{actor} changes lanes. A sneaky move!",
+     "{side} push hard, {opp} hold the line.",
+     "The track is roaring, the speed is rising!",
+     "A tight battle in the middle of the pack!"
+    ],
+    "capture": [
+     "Bang! {victim} flies off the track!",
+     "{actor} rams through! {victim} heads to the pits!",
+     "Overtake with contact! {victim} is out of the race!",
+     "A crash on the track! One car is out!"
+    ],
+    "bigCapture": [
+     "Unbelievable! {victim} is wrecked! A huge loss for {opp}!",
+     "What a crash! {victim} will not drive again!",
+     "What a hit! The rival leader is out of the race!"
+    ],
+    "check": [
+     "Check! {side} are right on the leader's tail!",
+     "Check! The king needs a pit stop, now!",
+     "Check! {opp} under attack, a dangerous moment!"
+    ],
+    "castle": [
+     "Pit stop! The king pulls into the pits, the rook covers.",
+     "{side} reshuffle in the pit lane!"
+    ],
+    "promote": [
+     "Tuning! A little car turns into a race machine!",
+     "{side} get a powerful new engine!"
+    ]
+   }
+  }
+ },
+ "hospital": {
+  "name": "Vet Clinic",
+  "tagline": "The night shift vs. the anomalies",
+  "sides": {
+   "w": "Staff",
+   "b": "Anomalies"
+  },
+  "pieceNames": {
+   "w": {
+    "k": "Dr. Alder",
+    "q": "Nurse",
+    "r": "Officer Mallard",
+    "b": "Tim the Accountant",
+    "n": "Reporter Kara",
+    "p": "Little Tail"
+   },
+   "b": {
+    "k": "Mr. Floppy",
+    "q": "Anomaly Nurse",
+    "r": "Anomaly Mallard",
+    "b": "Anomaly Tim",
+    "n": "Anomaly Kara",
+    "p": "Anomaly Slug"
+   }
+  },
+  "texts": {
+   "start": "The night shift has begun. Stay alert!",
+   "yourMove": "Your move, doctor",
+   "sideMove": "{0} to move",
+   "thinking": "The anomalies are plotting something",
+   "check": "Check! Code blue!",
+   "checkBanner": "Check!",
+   "mateBanner": "Checkmate!",
+   "win": {
+    "title": "Shift survived!",
+    "sub": "The anomalies are banished. The hospital is saved."
+   },
+   "lose": {
+    "title": "The anomalies win",
+    "sub": "The hospital has been overrun... Try again?"
+   },
+   "pvpWin": {
+    "title": "Checkmate!",
+    "sub": "{0} wins the night shift!"
+   },
+   "draw": {
+    "title": "Draw",
+    "sub": "The shift is over: everyone is still standing."
+   }
+  },
+  "voice": {
+   "rate": 1,
+   "pitch": 1.1,
+   "gender": "female",
+   "start": [
+    "Attention! The night shift has begun.",
+    "All staff: the night shift has begun. Stay alert."
+   ],
+   "check": "Check! Code blue!",
+   "win": "Hooray! Shift survived! Victory!",
+   "lose": "The anomalies have taken over the hospital...",
+   "pvpWin": "Checkmate! {0} wins!",
+   "draw": "A draw. Everyone is alive!",
+   "resignWin": "The anomalies retreated. Victory!",
+   "resignLose": "You left the shift.",
+   "comments": {
+    "moveChance": 0.3,
+    "move": [
+     "{actor} moves down the corridor.",
+     "Attention: the corridors are restless.",
+     "{side} take over a new ward.",
+     "The lights are flickering... something is happening.",
+     "{side} are on their rounds. {opp}, be careful.",
+     "All stations: stay calm."
+    ],
+    "capture": [
+     "{victim} is out of action!",
+     "{actor} handles it! {victim} leaves the ward.",
+     "Urgent! {victim} is out of the game!",
+     "One down! The situation is changing."
+    ],
+    "bigCapture": [
+     "Attention everyone! {victim} is out! A huge loss for {opp}!",
+     "What a twist! {victim} has been neutralised!",
+     "Incredible! A key figure leaves the hospital!"
+    ],
+    "check": [
+     "Check! Code blue! Code blue!",
+     "Check! {side} break through to the boss!",
+     "Alarm! Check! Everyone to your posts!"
+    ],
+    "castle": [
+     "Moving to a safe ward! Castling.",
+     "{side} change the guard posts."
+    ],
+    "promote": [
+     "A medical miracle! The newcomer gets a promotion!",
+     "{side} get a strong new team member!"
+    ]
+   }
+  }
+ },
+ "hockey": {
+  "name": "Hockey",
+  "tagline": "Ice Foxes vs. Polar Hawks",
+  "sides": {
+   "w": "Ice Foxes",
+   "b": "Polar Hawks"
+  },
+  "pieceNames": {
+   "w": {
+    "k": "Ice Foxes Goalie",
+    "q": "Ice Foxes Captain",
+    "r": "Ice Foxes Defenseman",
+    "b": "Ice Foxes Sniper",
+    "n": "Ginger the Fox Cub",
+    "p": "Ice Foxes Junior"
+   },
+   "b": {
+    "k": "Polar Hawks Goalie",
+    "q": "Polar Hawks Captain",
+    "r": "Polar Hawks Defenseman",
+    "b": "Polar Hawks Sniper",
+    "n": "The Hawk",
+    "p": "Polar Hawks Junior"
+   }
+  },
+  "texts": {
+   "start": "Face-off! The puck is in play!",
+   "yourMove": "Your move: hit the ice!",
+   "sideMove": "{0} attacking",
+   "thinking": "The opponent is setting up a play",
+   "check": "Check! The goalie is under fire!",
+   "checkBanner": "Check!",
+   "mateBanner": "Goal!",
+   "win": {
+    "title": "Victory!",
+    "sub": "The puck is in the net: the game is won!"
+   },
+   "lose": {
+    "title": "Defeat",
+    "sub": "The opponent scored the winning goal. Rematch next game?"
+   },
+   "pvpWin": {
+    "title": "Victory!",
+    "sub": "{0} scores the winning goal!"
+   },
+   "draw": {
+    "title": "Draw",
+    "sub": "Final horn: the score is level."
+   }
+  },
+  "voice": {
+   "rate": 1.04,
+   "pitch": 0.92,
+   "gender": "male",
+   "start": [
+    "Good evening, hockey fans! Tonight: Ice Foxes against Polar Hawks. Face-off! The puck is in play!",
+    "The arena is packed and the crowd is on its feet! The referee drops the puck. Here we go!",
+    "Welcome, hockey lovers! The teams are on the ice for the opening face-off!"
+   ],
+   "check": "Check! Danger in front of the net!",
+   "win": [
+    "Goal! The puck is in the net! Victory! What a game, folks!",
+    "Goal! Final horn! We win this one!"
+   ],
+   "lose": [
+    "The puck is in our net... the opponent scores the decider. Defeat.",
+    "Sorry, folks. A goal against us, and the game is lost."
+   ],
+   "pvpWin": [
+    "Goal! {0} scores the winner! The crowd is roaring!",
+    "Goal! The puck is in the net! {0} wins! What a finish!"
+   ],
+   "draw": [
+    "Final horn! A draw: no winner tonight!",
+    "Time is up! A hard-fought draw!"
+   ],
+   "resignWin": [
+    "The opponent leaves the ice! Victory!",
+    "The opponent has thrown in the towel! Victory!"
+   ],
+   "resignLose": "You leave the ice. The game is over.",
+   "comments": {
+    "moveChance": 0.35,
+    "move": [
+     "{side} works the puck.",
+     "A pass! {side} in the neutral zone.",
+     "{actor} skates forward.",
+     "Passing at the blue line, {side} attacking.",
+     "{side} is pressing, {opp} falls back to defend.",
+     "A battle along the boards!",
+     "The puck is in the neutral zone, play goes end to end.",
+     "{actor} finds space for a pass.",
+     "A high tempo, both teams going for attacking hockey!"
+    ],
+    "capture": [
+     "A big hit! {victim} heads to the bench!",
+     "Tough play! {actor} takes a player off the ice: it is {victim}!",
+     "A turnover! {side} wins the puck, {victim} leaves the ice!",
+     "What a collision! {victim} is out!",
+     "A clean body check, and the referee stays silent!"
+    ],
+    "bigCapture": [
+     "Unbelievable! {victim} is out of the game! A serious loss for {opp}!",
+     "What a hit! {side} takes out the opponent's leader: {victim} leaves the ice!",
+     "A sensation on the ice! {victim} will not play again in this game!"
+    ],
+    "check": [
+     "A shot! The goalie saves it! {side} creates a dangerous moment!",
+     "Check! {side} is one on one with the goalie!",
+     "Check! Danger at the net, and the goalie makes the save at the last moment!",
+     "Shots on goal! {opp} is barely holding on!"
+    ],
+    "castle": [
+     "{side} changes lines, the goalie is covered.",
+     "Line change! Fresh legs come onto the ice."
+    ],
+    "promote": [
+     "What a turn! The junior has grown into a real star! {side} gets stronger!",
+     "A new team leader is called up from the juniors!"
+    ]
+   }
+  }
+ },
+ "magic": {
+  "name": "Mages & Sorcerers",
+  "tagline": "Order of Dawn vs. Circle of Midnight",
+  "sides": {
+   "w": "Order of Dawn",
+   "b": "Circle of Midnight"
+  },
+  "pieceNames": {
+   "w": {
+    "k": "Archmage of Dawn",
+    "q": "Enchantress of Dawn",
+    "r": "White Tower",
+    "b": "Wizard of Dawn",
+    "n": "Rider of Dawn",
+    "p": "Soldier of Dawn"
+   },
+   "b": {
+    "k": "Lord of Midnight",
+    "q": "Sorceress of Midnight",
+    "r": "Black Tower",
+    "b": "Warlock",
+    "n": "Rider of Midnight",
+    "p": "Soldier of Midnight"
+   }
+  },
+  "texts": {
+   "start": "The duel of mages begins. May the strongest spell win!",
+   "yourMove": "Your move, sorcerer",
+   "sideMove": "{0} casts",
+   "thinking": "Your opponent is leafing through the spellbook",
+   "check": "Check! A spell is aimed at the lord!",
+   "checkBanner": "Шах!",
+   "mateBanner": "Мат!",
+   "win": {
+    "title": "Victory!",
+    "sub": "Your magic is stronger: the duel is won."
+   },
+   "lose": {
+    "title": "Defeat",
+    "sub": "Your opponent’s charms were stronger. Rematch?"
+   },
+   "pvpWin": {
+    "title": "Checkmate!",
+    "sub": "{0} wins the magic duel!"
+   },
+   "draw": {
+    "title": "Draw",
+    "sub": "The mages are equally strong: the duel ends in a draw."
+   }
+  },
+  "voice": {
+   "rate": 0.92,
+   "pitch": 0.9,
+   "gender": "male",
+   "start": [
+    "The candles are lit, the books are open. The duel of mages begins!",
+    "Welcome to the hall of spells. May the strongest sorcerer win!"
+   ],
+   "check": "Check! A spell is aimed at the lord!",
+   "win": [
+    "Checkmate! Your magic has won!",
+    "Checkmate! The duel is won: magic is on your side!"
+   ],
+   "lose": "Checkmate. Your opponent’s charms were stronger.",
+   "pvpWin": "Checkmate! The sorcerer {0} wins!",
+   "draw": "A draw. The mages are equally strong.",
+   "resignWin": "Your opponent broke their staff. Victory!",
+   "resignLose": "You left the duel.",
+   "comments": {
+    "moveChance": 0.3,
+    "move": [
+     "{actor} moves to a new place.",
+     "The air trembles with magic...",
+     "{side} weave a new spell.",
+     "The candles flicker. Something is coming.",
+     "{side} gather their power. {opp}, be on your guard.",
+     "Quiet... You can hear the pages of the spellbook rustle."
+    ],
+    "capture": [
+     "Smash! {victim} shatters into stone fragments.",
+     "{actor} casts, and {victim} leaves the duel!",
+     "A flash! One mage fewer.",
+     "Powerful charms! {side} take a piece."
+    ],
+    "bigCapture": [
+     "Incredible! {victim} is smashed to rubble! A heavy loss for {opp}!",
+     "A mighty spell! {victim} leaves the hall!",
+     "What magic! The strongest mage is out!"
+    ],
+    "check": [
+     "Check! The lord’s protective charms are cracking!",
+     "Check! {side} point their staffs at the lord!",
+     "Danger! A spell is already flying at the lord!"
+    ],
+    "castle": [
+     "Castling! The lord takes cover behind the tower walls.",
+     "{side} raise a magic shield."
+    ],
+    "promote": [
+     "A miracle! The acolyte has passed the initiation and become a mighty mage!",
+     "{side} gain a strong new sorcerer!"
+    ]
+   }
+  }
+ }
+}

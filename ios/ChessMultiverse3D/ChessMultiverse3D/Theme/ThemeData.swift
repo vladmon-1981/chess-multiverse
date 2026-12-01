@@ -1,9 +1,37 @@
 import Foundation
 
-/// Ключ вселенной — те же 4 темы, что в js/themes.js.
+/// Ключ вселенной — те же темы, что в js/themes.js.
 enum ThemeKey: String, CaseIterable, Identifiable {
-    case classic, cars, hospital, hockey
+    case classic, cars, hospital, hockey, magic
     var id: String { rawValue }
+}
+
+// MARK: - Язык интерфейса
+
+/// Язык: как в js/i18n.js — выбор пользователя (`chess-lang`), иначе система (ru, be, kk → русский, остальное → английский).
+enum Lang {
+    static let storeKey = "chess-lang"
+    static var current: String {
+        if let s = UserDefaults.standard.string(forKey: storeKey), s == "ru" || s == "en" { return s }
+        let sys = Locale.preferredLanguages.first ?? "en"
+        return ["ru", "be", "kk"].contains(where: { sys.hasPrefix($0) }) ? "ru" : "en"
+    }
+    static var isEn: Bool { current == "en" }
+    /// Словарь «русский → английский»: задаёт цель (на tvOS — strings_en.json веба плюс свои надписи).
+    static var english: [String: String] = [:]
+}
+
+/// Перевод по русскому тексту (как tr() в вебе); в русском языке — сам текст.
+func L(_ ru: String) -> String {
+    guard Lang.isEn else { return ru }
+    return Lang.english[ru] ?? ru
+}
+
+/// Перевод шаблона с подстановками {имя}: L("Ход {n}", ["n": "5"]).
+func L(_ ru: String, _ vars: [String: String]) -> String {
+    var s = L(ru)
+    for (k, v) in vars { s = s.replacingOccurrences(of: "{\(k)}", with: v) }
+    return s
 }
 
 /// Реплики диктора для события конца партии / начала / шаха.
@@ -230,12 +258,43 @@ enum ThemeLibrary {
         accentColorHex: "#1F5FA8"
     )
 
+    /// Тексты вселенной на текущем языке; на tvOS их отдаёт themes.json / themes_en.json (см. TVThemeTexts).
+    static var provider: ((ThemeKey) -> ThemeSpec?)?
+
     static func spec(for key: ThemeKey) -> ThemeSpec {
+        provider?(key) ?? fallback(key)
+    }
+
+    /// Встроенные русские тексты (iOS-цель и запасной вариант без JSON).
+    static func fallback(_ key: ThemeKey) -> ThemeSpec {
         switch key {
         case .classic: return classic
         case .cars: return cars
         case .hospital: return hospital
         case .hockey: return hockey
+        case .magic: return magic
         }
     }
+
+    static let magic = ThemeSpec(
+        key: .magic,
+        name: "Маги и чародеи",
+        tagline: "Орден Рассвета против Круга Полуночи",
+        sideName: [.white: "Орден Рассвета", .black: "Круг Полуночи"],
+        pieceNames: PieceNames(
+            white: [.king: "Архимаг Рассвета", .queen: "Чародейка Рассвета", .rook: "Белая башня", .bishop: "Волшебник Рассвета", .knight: "Всадник Рассвета", .pawn: "Воин Рассвета"],
+            black: [.king: "Владыка Полуночи", .queen: "Колдунья Полуночи", .rook: "Чёрная башня", .bishop: "Чернокнижник", .knight: "Всадник Полуночи", .pawn: "Воин Полуночи"]
+        ),
+        texts: ThemeTexts(
+            start: "Дуэль магов начинается!", yourMove: "Твой ход", sideMove: { "Ход: \($0)" }, thinking: "Соперник плетёт заклинание",
+            check: "Шах!", checkBanner: "Шах!", mateBanner: "Мат!", winTitle: "Победа!", winSub: "Дуэль выиграна.",
+            loseTitle: "Поражение", loseSub: "Магия соперника оказалась сильнее.", pvpWinTitle: "Мат!", pvpWinSub: { "\($0) побеждает в магической дуэли!" },
+            drawTitle: "Ничья", drawSub: "Силы магов равны."
+        ),
+        voice: VoiceLines(
+            rate: 0.92, pitch: 0.9, start: "Дуэль магов начинается!", check: "Шах!", win: "Шах и мат! Победа!", lose: "Мат. Поражение.",
+            pvpWin: { "Мат! Побеждает \($0)!" }, draw: "Ничья.", resignWin: "Соперник сдался. Победа!", resignLose: "Вы сдались."
+        ),
+        accentColorHex: "#D9B45A"
+    )
 }

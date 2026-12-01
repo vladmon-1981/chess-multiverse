@@ -23,13 +23,45 @@ final class ChessScene {
     // Геометрия клетки: доска занимает 8x8 условных единиц, центр в (0,0,0).
     let tileSize: CGFloat = 1.0
 
+    // ---------- Веб-сцена (Apple TV): доска, фигуры, свет и камера ровно как в three.js ----------
+
+    /// Профиль вселенной из выгрузки веб-версии (tvOS, `WebScene.swift`).
+    struct ThemeProfile {
+        let board: SCNNode
+        let elevation: Float          // базовый наклон, градусы (CM.Themes3D[тема].elevation)
+        let fitHeight: Float
+        let motion: String            // glide | drive | hop | skate
+        let hemiSky: UIColor, hemiGround: UIColor, hemi: Float
+        let sun: UIColor, sunI: Float, env: Float
+    }
+    /// Поставщики веб-сцены; на iOS не заданы — там остаются процедурные модели.
+    static var themeProvider: ((ThemeKey) -> ThemeProfile?)?
+    static var pieceProvider: ((Piece, ThemeKey) -> (node: SCNNode, height: Float)?)?
+    /// Сова «Магов» (tvOS): иногда пролетает над доской, как flyOwl в js/three/board3d.js.
+    static var owlProvider: ((ThemeKey) -> SCNNode?)?
+    /// Фоновые звуки сцены (крик совы).
+    var onAmbient: ((String) -> Void)?
+    private var profile: ThemeProfile?
+    private var webStyle: Bool { profile != nil }
+    /// Высота подошвы фигур: у веб-доски поле на y = 0, у процедурной — верх клеток 0.06.
+    private var pieceY: Float { webStyle ? 0 : 0.06 }
+
+    /// Всё, что лежит на доске: при развороте доски поворачивается целиком (как поворотный стол).
+    private let world = SCNNode()
+    private let themeBoardHolder = SCNNode()
+    private var lastBoard: [[Piece?]]?
+    private var flipToken = 0
+    private(set) var isFlipping = false
+
     init() {
         buildBoard()
         buildLighting()
         buildCamera()
-        scnScene.rootNode.addChildNode(boardNode)
-        scnScene.rootNode.addChildNode(piecesNode)
-        scnScene.rootNode.addChildNode(highlightNode)
+        world.addChildNode(boardNode)
+        world.addChildNode(themeBoardHolder)
+        world.addChildNode(piecesNode)
+        world.addChildNode(highlightNode)
+        scnScene.rootNode.addChildNode(world)
     }
 
     // ---------- Доска ----------
@@ -71,20 +103,106 @@ final class ChessScene {
 
     func setOrientation(_ color: PieceColor) {
         orientation = color
+        themeBoardHolder.eulerAngles.y = color == .black ? .pi : 0
         // Фигуры и клетки переставляются при следующем setPosition/обновлении подсветки.
+    }
+
+    /// Развернуть доску к другой стороне. В веб-сцене — плавный поворот всего стола на 180° (1,1 с, как
+    /// setOrientation в вебе), затем фигуры перестраиваются в новой ориентации; иначе — сразу.
+    func flip(to color: PieceColor, board: [[Piece?]], animated: Bool = true) {
+        guard color != orientation || isFlipping else { return }
+        flipToken += 1
+        let token = flipToken
+        guard animated, webStyle else {
+            finishFlip(to: color, board: board)
+            return
+        }
+        isFlipping = true
+        world.removeAction(forKey: "flip")
+        let startYaw = world.eulerAngles.y
+        let total: Double = 1.1
+        world.runAction(.customAction(duration: total) { [weak self] node, t in
+            guard self != nil else { return }
+            let k = ChessScene.easeInOut(Float(min(1, Double(t) / total)))
+            node.eulerAngles.y = startYaw + (.pi - startYaw) * k
+        }, forKey: "flip") { [weak self] in
+            DispatchQueue.main.async {
+                guard let self, token == self.flipToken else { return }
+                self.finishFlip(to: color, board: self.lastBoard ?? board)
+            }
+        }
+    }
+
+    private func finishFlip(to color: PieceColor, board: [[Piece?]]) {
+        world.removeAction(forKey: "flip")
+        world.eulerAngles.y = 0
+        isFlipping = false
+        setOrientation(color)
+        setPosition(board)
+        if let h = lastHighlights { setHighlights(selected: h.selected, targets: h.targets, lastMove: h.lastMove, check: h.check, cursor: h.cursor, captures: h.captures) }
     }
 
     // ---------- Освещение ----------
 
+    private let ambientNode = SCNNode()
+    private let sunNode = SCNNode()
+    private let fillNode = SCNNode()
+    private let rimNode = SCNNode()
+
+    /// Свет вселенной по CM.Boards[тема].light: полусферный (окружение + заливка), солнце с тенями
+    /// спереди-слева от игрока и контровой сзади-справа. Коэффициенты подобраны по снимкам веба.
+    private func applyLightProfile(_ p: ThemeProfile) {
+        ambientNode.light?.color = Self.mix(p.hemiSky, p.hemiGround, 0.35)
+        ambientNode.light?.intensity = CGFloat(p.hemi * 520)
+        sunNode.light?.color = p.sun
+        sunNode.light?.intensity = CGFloat(p.sunI * 520)
+        sunNode.position = SCNVector3(-5, 11, 6)
+        sunNode.look(at: SCNVector3Zero)
+        sunNode.light?.orthographicScale = 6.5
+        sunNode.light?.shadowRadius = 3
+        sunNode.light?.shadowSampleCount = 8
+        sunNode.light?.shadowMapSize = CGSize(width: 2048, height: 2048)
+        sunNode.light?.shadowColor = UIColor(white: 0, alpha: 0.42)
+        sunNode.light?.shadowBias = 0.02
+        fillNode.light?.intensity = 0
+        rimNode.light?.intensity = CGFloat(0.45 * 520)
+        rimNode.position = SCNVector3(6, 6, -7)
+        rimNode.look(at: SCNVector3Zero)
+        scnScene.lightingEnvironment.contents = Self.roomEnvironment(sky: p.hemiSky, ground: p.hemiGround)
+        scnScene.lightingEnvironment.intensity = CGFloat(p.env * 1.25)
+    }
+
+    private static func mix(_ a: UIColor, _ b: UIColor, _ t: CGFloat) -> UIColor {
+        var ar: CGFloat = 0, ag: CGFloat = 0, ab: CGFloat = 0, aa: CGFloat = 0
+        var br: CGFloat = 0, bg: CGFloat = 0, bb: CGFloat = 0, ba: CGFloat = 0
+        a.getRed(&ar, green: &ag, blue: &ab, alpha: &aa); b.getRed(&br, green: &bg, blue: &bb, alpha: &ba)
+        return UIColor(red: ar + (br - ar) * t, green: ag + (bg - ag) * t, blue: ab + (bb - ab) * t, alpha: 1)
+    }
+
+    /// Окружение для отражений (аналог RoomEnvironment в вебе): небо сверху, пол снизу и светлые панели-софтбоксы.
+    private static func roomEnvironment(sky: UIColor, ground: UIColor) -> UIImage {
+        let size = CGSize(width: 512, height: 256)
+        return UIGraphicsImageRenderer(size: size).image { ctx in
+            let cg = ctx.cgContext
+            let colors = [sky.cgColor, mix(sky, ground, 0.5).cgColor, ground.cgColor] as CFArray
+            let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 0.5, 1])!
+            cg.drawLinearGradient(g, start: .zero, end: CGPoint(x: 0, y: size.height), options: [])
+            cg.setFillColor(UIColor(white: 1, alpha: 0.95).cgColor)
+            for (x, y, w, h) in [(40.0, 30.0, 90.0, 40.0), (200, 20, 120, 34), (380, 34, 80, 44), (120, 96, 50, 26), (330, 100, 60, 22)] {
+                cg.fill(CGRect(x: x, y: y, width: w, height: h))
+            }
+        }
+    }
+
     private func buildLighting() {
-        let ambient = SCNNode()
+        let ambient = ambientNode
         ambient.light = SCNLight()
         ambient.light?.type = .ambient
         ambient.light?.intensity = 350
         ambient.light?.color = UIColor(white: 1.0, alpha: 1)
         scnScene.rootNode.addChildNode(ambient)
 
-        let directional = SCNNode()
+        let directional = sunNode
         directional.light = SCNLight()
         directional.light?.type = .directional
         directional.light?.intensity = 900
@@ -93,16 +211,25 @@ final class ChessScene {
         directional.light?.shadowMapSize = CGSize(width: 1024, height: 1024)
         directional.light?.shadowSampleCount = 4
         directional.light?.shadowColor = UIColor(white: 0, alpha: 0.5)
+        directional.light?.automaticallyAdjustsShadowProjection = false
+        directional.light?.orthographicScale = 7
+        directional.light?.zNear = 1
+        directional.light?.zFar = 40
         directional.position = SCNVector3(5, 10, 5)
         directional.look(at: SCNVector3(0, 0, 0))
         scnScene.rootNode.addChildNode(directional)
 
-        let fill = SCNNode()
+        let fill = fillNode
         fill.light = SCNLight()
         fill.light?.type = .omni
         fill.light?.intensity = 300
         fill.position = SCNVector3(-6, 6, -6)
         scnScene.rootNode.addChildNode(fill)
+
+        rimNode.light = SCNLight()
+        rimNode.light?.type = .directional
+        rimNode.light?.intensity = 0
+        scnScene.rootNode.addChildNode(rimNode)
 
         let flash = SCNLight()
         flash.type = .omni
@@ -122,6 +249,10 @@ final class ChessScene {
     static let maxElevation: Float = 85 * .pi / 180
     static let minDistance: Float = 5
     static let maxDistance: Float = 22
+    /// Общий множитель дистанции камеры (tvOS чуть ближе: экран дальше от глаз).
+    static var distanceScale: Float = 1
+    /// Значки фигур над головами в нестандартных вселенных (как в вебе).
+    static var showBadges = false
 
     /// Сигналы сцены для звука: контакт при взятии и остановка на льду (хоккей).
     var onImpact: (() -> Void)?
@@ -135,11 +266,24 @@ final class ChessScene {
     private var distance: Float = 11
     private var azimuth: Float = 0            // поворот вокруг Y, без ограничений
     private var elevation: Float = 0.9         // угол наклона камеры
+    private var zoom: Float = 1                // веб-сцена: множитель к дистанции «вся доска в кадре»
+    // Цели плавной камеры: кнопки, пульт и пресеты двигают цель, кадр догоняет её с затуханием
+    private var goalAzimuth: Float = 0
+    private var goalElevation: Float = 0.9
+    private var goalDistance: Float = 11
+    private var goalZoom: Float = 1
+    private var camRate: Float = 7             // скорость догоняния, 1/с (больше — резче)
+    private var camLastTime: TimeInterval = -1
+    private var viewAspect: Float = 16.0 / 9.0
+    private var fitCache: (key: String, d: Float, target: SCNVector3)?
+    private var lookTarget = SCNVector3Zero
+    private(set) var currentPreset: CameraPreset = .normal
 
     private func buildCamera() {
         let camera = SCNCamera()
         camera.fieldOfView = 45
         camera.zFar = 100
+        camera.zNear = 0.1
         cameraNode.camera = camera
         cameraOrbit.addChildNode(cameraNode)
         scnScene.rootNode.addChildNode(cameraOrbit)
@@ -148,10 +292,69 @@ final class ChessScene {
 
     /// Ориентация угла обзора: на узком (портретном) экране 45° задаём по горизонтали,
     /// чтобы вся ширина доски помещалась при любом повороте; на широком — по вертикали.
+    /// Веб-сцена: перспектива 30° по вертикали и кадр «вся доска с рамкой и фигурами», как fitFrame в вебе.
     func updateViewAspect(_ aspect: CGFloat) {
         guard let camera = cameraNode.camera, aspect > 0 else { return }
+        if webStyle {
+            if camera.projectionDirection != .vertical { camera.projectionDirection = .vertical }
+            if camera.fieldOfView != 30 { camera.fieldOfView = 30 }
+            if abs(Float(aspect) - viewAspect) > 0.001 {
+                viewAspect = Float(aspect)
+                fitCache = nil
+                applyCameraTransform()
+            }
+            return
+        }
         let direction: SCNCameraProjectionDirection = aspect < 1 ? .horizontal : .vertical
         if camera.projectionDirection != direction { camera.projectionDirection = direction }
+    }
+
+    /// Дистанция и точка взгляда, при которых в кадр целиком входят поле с краем рамки и верхушки фигур
+    /// (порт fitFrame из js/three/board3d.js: бинарный поиск + центровка по вертикали).
+    private func fitFrame(az: Float, el: Float) -> (d: Float, target: SCNVector3) {
+        let key = String(format: "%.4f|%.4f|%.4f|%@", az, el, viewAspect, currentTheme.rawValue)
+        if let c = fitCache, c.key == key { return (c.d, c.target) }
+        let H = profile?.fitHeight ?? 1.2
+        var pts: [SIMD3<Float>] = []
+        for x: Float in [-4.4, 4.4] { for z: Float in [-4.4, 4.4] { pts.append(SIMD3(x, 0, z)) } }
+        for x: Float in [-3.9, 3.9] { for z: Float in [-3.9, 3.9] { pts.append(SIMD3(x, H, z)) } }
+        let dir = SIMD3<Float>(sin(az) * cos(el), sin(el), cos(az) * cos(el))
+        let fwd = SIMD3<Float>(-sin(az), 0, -cos(az))
+        let tanY = tan(15 * Float.pi / 180), tanX = tanY * viewAspect
+        func measure(_ d: Float, _ tgt: SIMD3<Float>) -> (Float, Float, Float, Float) {
+            let pos = tgt + dir * d
+            let f = simd_normalize(tgt - pos)
+            let r = simd_normalize(simd_cross(f, SIMD3<Float>(0, 1, 0)))
+            let u = simd_cross(r, f)
+            var minX = Float.infinity, maxX = -Float.infinity, minY = Float.infinity, maxY = -Float.infinity
+            for p in pts {
+                let v = p - pos
+                let z = simd_dot(v, f)
+                let x = simd_dot(v, r) / (z * tanX), y = simd_dot(v, u) / (z * tanY)
+                minX = min(minX, x); maxX = max(maxX, x); minY = min(minY, y); maxY = max(maxY, y)
+            }
+            return (minX, maxX, minY, maxY)
+        }
+        let mx: Float = 0.985, my: Float = 0.97
+        var target = SIMD3<Float>(0, 0, 0)
+        var d: Float = 20
+        for _ in 0..<4 {
+            var lo: Float = 2, hi: Float = 90
+            for _ in 0..<28 {
+                let mid = (lo + hi) / 2
+                let r = measure(mid, target)
+                if r.0 > -mx && r.1 < mx && r.2 > -my && r.3 < my { hi = mid } else { lo = mid }
+            }
+            d = hi
+            let r1 = measure(d, target)
+            let c1 = (r1.2 + r1.3) / 2
+            let r2 = measure(d, target + fwd * 0.5)
+            let k = ((r2.2 + r2.3) / 2 - c1) / 0.5
+            if abs(k) > 1e-4 { target -= fwd * (c1 / k) }
+        }
+        let t = SCNVector3(target.x, target.y, target.z)
+        fitCache = (key, d, t)
+        return (d, t)
     }
 
     private func applyCameraTransform() {
@@ -160,66 +363,137 @@ final class ChessScene {
         distance = min(Self.maxDistance, max(Self.minDistance, distance))
         let az = azimuth + cineAzimuth
         let el = min(Self.maxElevation, max(Self.minElevation, elevation + cineElevation))
-        let dist = max(3.5, distance * (1 + cineDistance))
+        var dist: Float
+        var target = SCNVector3Zero
+        if webStyle {
+            // Кадр считаем по углу без кинодобавок, чтобы облёт не «дышал» дистанцией
+            let f = fitFrame(az: azimuth, el: elevation)
+            dist = f.d * zoom * Self.distanceScale * (1 + cineDistance)
+            target = f.target
+        } else {
+            dist = max(3.5, distance * (1 + cineDistance))
+        }
         let x = dist * sin(az) * cos(el)
         let y = dist * sin(el)
         let z = dist * cos(az) * cos(el)
         let jx = shakeAmp * Float.random(in: -1...1), jy = shakeAmp * Float.random(in: -1...1)
-        cameraNode.position = SCNVector3(x + jx, y + jy, z)
+        cameraNode.position = SCNVector3(target.x + x + jx, target.y + y + jy, target.z + z)
+        lookTarget = SCNVector3(cameraOrbit.position.x + target.x, cameraOrbit.position.y + target.y, cameraOrbit.position.z + target.z)
         // Горизонт всегда прямо: камера смотрит в центр с вертикальным «верхом», без крена влево-вправо
-        cameraNode.look(at: SCNVector3(0, 0, 0), up: SCNVector3(0, 1, 0), localFront: SCNVector3(0, 0, -1))
+        cameraNode.look(at: lookTarget, up: SCNVector3(0, 1, 0), localFront: SCNVector3(0, 0, -1))
     }
 
-    /// Драг одним пальцем: горизонталь — азимут, вертикаль — наклон (дельты в радианах).
+    /// Плавная камера: каждое изменение двигает цель, а кадр экспоненциально догоняет её (без рывков).
+    private func driveCamera(rate: Float? = nil) {
+        if let rate { camRate = rate }
+        goalElevation = min(Self.maxElevation, max(Self.minElevation, goalElevation))
+        goalDistance = min(Self.maxDistance, max(Self.minDistance, goalDistance))
+        goalZoom = min(1.7, max(0.5, goalZoom))
+        guard cameraNode.action(forKey: "camDrive") == nil else { return }
+        camLastTime = -1
+        cameraNode.runAction(.customAction(duration: 3600) { [weak self] node, t in
+            guard let self else { return }
+            let now = Double(t)
+            let dt = Float(self.camLastTime < 0 ? 1.0 / 60 : min(0.1, max(0, now - self.camLastTime)))
+            self.camLastTime = now
+            let k = 1 - exp(-self.camRate * dt)
+            self.azimuth += (self.goalAzimuth - self.azimuth) * k
+            self.elevation += (self.goalElevation - self.elevation) * k
+            self.distance += (self.goalDistance - self.distance) * k
+            self.zoom = exp(log(self.zoom) + (log(self.goalZoom) - log(self.zoom)) * k)
+            let done = abs(self.goalAzimuth - self.azimuth) < 0.0005 && abs(self.goalElevation - self.elevation) < 0.0005
+                && abs(self.goalDistance - self.distance) < 0.001 && abs(self.goalZoom - self.zoom) < 0.0005
+            if done {
+                self.azimuth = self.goalAzimuth; self.elevation = self.goalElevation
+                self.distance = self.goalDistance; self.zoom = self.goalZoom
+            }
+            self.applyCameraTransform()
+            if done { DispatchQueue.main.async { node.removeAction(forKey: "camDrive") } }
+        }, forKey: "camDrive")
+    }
+
+    /// Драг одним пальцем / тачпад пульта: горизонталь — азимут, вертикаль — наклон (дельты в радианах).
     func rotateCamera(deltaAzimuth: Float, deltaElevation: Float) {
-        azimuth += deltaAzimuth
-        elevation += deltaElevation
-        applyCameraTransform()
+        goalAzimuth += deltaAzimuth
+        goalElevation += deltaElevation
+        driveCamera(rate: 12)
     }
 
     /// Поворот вокруг доски на фиксированный угол — кнопки влево/вправо.
     func rotateBy(_ radians: Float) {
-        azimuth += radians
-        applyCameraTransform()
+        goalAzimuth += radians
+        driveCamera(rate: 6)
     }
 
     /// Наклон на фиксированный угол — кнопки выше/ниже.
     func tiltBy(_ radians: Float) {
-        elevation += radians
-        applyCameraTransform()
+        goalElevation += radians
+        driveCamera(rate: 6)
     }
 
     /// Зум пинчем и кнопками — множитель к дистанции, в пределах minDistance…maxDistance.
     func zoomBy(_ factor: Float) {
-        distance *= factor
-        applyCameraTransform()
+        goalDistance *= factor
+        goalZoom *= factor
+        driveCamera(rate: 8)
     }
 
     /// Пресет камеры: сброс вращения и дистанции. Вызывается при смене ракурса в настройках,
-    /// двойным тапом и кнопкой «сброс».
-    func setCameraPreset(_ preset: CameraPreset) {
-        azimuth = 0
-        switch preset {
-        case .normal: distance = 11 * Self.distanceScale; elevation = 0.9
-        case .top: distance = 12 * Self.distanceScale; elevation = Self.maxElevation
-        case .low: distance = 9.5 * Self.distanceScale; elevation = Self.minElevation + 0.05
+    /// двойным тапом и кнопкой «сброс». Переход плавный (как animateView в вебе).
+    func setCameraPreset(_ preset: CameraPreset, animated: Bool = true) {
+        currentPreset = preset
+        // Ближайший к текущему полный оборот: камера не крутится лишний круг
+        goalAzimuth = (azimuth / (2 * .pi)).rounded() * 2 * .pi
+        if let p = profile {
+            let base = p.elevation
+            let deg: Float
+            switch preset {
+            case .normal: deg = base - 22
+            case .top: deg = 80
+            case .low: deg = max(18, base - 30)
+            }
+            goalElevation = deg * .pi / 180
+            goalZoom = preset == .normal && viewAspect > 1.3 ? 0.93 : 1
+        } else {
+            switch preset {
+            case .normal: goalDistance = 11 * Self.distanceScale; goalElevation = 0.9
+            case .top: goalDistance = 12 * Self.distanceScale; goalElevation = Self.maxElevation
+            case .low: goalDistance = 9.5 * Self.distanceScale; goalElevation = Self.minElevation + 0.05
+            }
         }
-        applyCameraTransform()
+        if animated {
+            driveCamera(rate: 5)
+        } else {
+            cameraNode.removeAction(forKey: "camDrive")
+            azimuth = goalAzimuth; elevation = goalElevation; distance = goalDistance; zoom = goalZoom
+            applyCameraTransform()
+        }
     }
 
     // ---------- Фигуры ----------
 
     func setTheme(_ theme: ThemeKey) {
         currentTheme = theme
+        profile = Self.themeProvider?(theme)
+        scnScene.rootNode.removeAction(forKey: "owl")
+        scnScene.rootNode.childNode(withName: "owlFlight", recursively: false)?.removeFromParentNode()
+        if theme == .magic, Self.owlProvider != nil { scheduleOwl(after: 7) }
+        themeBoardHolder.childNodes.forEach { $0.removeFromParentNode() }
+        if let p = profile {
+            boardNode.isHidden = true
+            themeBoardHolder.addChildNode(p.board.clone())
+            themeBoardHolder.eulerAngles.y = orientation == .black ? .pi : 0
+            applyLightProfile(p)
+            fitCache = nil
+            setCameraPreset(currentPreset, animated: false)
+        } else {
+            boardNode.isHidden = false
+        }
     }
 
     private var mateShownOn: Square?
     private var lastCheck: Square?
 
-    /// Значок шахматной фигуры над моделью в нешахматных вселенных (как в веб-версии). Включает tvOS.
-    static var showBadges = false
-    /// Множитель дистанции камеры пресетов (tvOS ближе: доска во весь экран).
-    static var distanceScale: Float = 1
     private static var badgeCache: [String: UIImage] = [:]
 
     private static func badgeImage(kind: PieceKind, color: PieceColor) -> UIImage {
@@ -228,31 +502,50 @@ final class ChessScene {
         let size: CGFloat = 128
         let glyphs: [PieceKind: String] = [.king: "♚", .queen: "♛", .rook: "♜", .bishop: "♝", .knight: "♞", .pawn: "♟", .none: ""]
         let img = UIGraphicsImageRenderer(size: CGSize(width: size, height: size)).image { _ in
-            let rect = CGRect(x: 4, y: 4, width: size - 8, height: size - 8)
-            (color == .white ? UIColor(white: 0.97, alpha: 1) : UIColor(white: 0.12, alpha: 1)).setFill()
-            UIBezierPath(ovalIn: rect).fill()
-            UIColor(white: color == .white ? 0.15 : 0.9, alpha: 1).setStroke()
-            let ring = UIBezierPath(ovalIn: rect.insetBy(dx: 2, dy: 2)); ring.lineWidth = 5; ring.stroke()
-            let font = UIFont.systemFont(ofSize: 82)
-            let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color == .white ? UIColor(white: 0.1, alpha: 1) : UIColor.white]
-            let str = NSAttributedString(string: (glyphs[kind] ?? "") + "\u{FE0E}", attributes: attrs)
-            let sz = str.size()
-            str.draw(at: CGPoint(x: (size - sz.width) / 2, y: (size - sz.height) / 2))
+            // Как badgeMaterial в вебе: кремовый круг с золотым ободом у белых, тёмный с красным у чёрных
+            let white = color == .white
+            let rect = CGRect(x: 10, y: 10, width: size - 20, height: size - 20)
+            (white ? UIColor(hex: 0xFBF6E9) : UIColor(hex: 0x1C1A26)).setFill()
+            let circle = UIBezierPath(ovalIn: rect); circle.fill()
+            (white ? UIColor(hex: 0xD9A531) : UIColor(hex: 0xD84A4A)).setStroke()
+            circle.lineWidth = 8; circle.stroke()
+            let glyph = (glyphs[kind] ?? "") + "\u{FE0E}"
+            let ink = white ? UIColor(hex: 0x1C1A26) : UIColor(hex: 0xFBF6E9)
+            // Глиф вписываем в 56 % круга по реальным границам рисунка (в Apple Symbols он смещён)
+            var font = UIFont(name: "AppleSymbols", size: 100) ?? UIFont.systemFont(ofSize: 100)
+            let line = CTLineCreateWithAttributedString(NSAttributedString(string: glyph, attributes: [.font: font]))
+            var ink0 = CTLineGetImageBounds(line, nil)
+            let k = min(1.2, (size * 0.56) / max(ink0.width, ink0.height, 1))
+            font = font.withSize(100 * k)
+            let line2 = CTLineCreateWithAttributedString(NSAttributedString(string: glyph, attributes: [.font: font, .foregroundColor: ink]))
+            ink0 = CTLineGetImageBounds(line2, nil)
+            let cg = UIGraphicsGetCurrentContext()!
+            cg.saveGState()
+            cg.translateBy(x: 0, y: size); cg.scaleBy(x: 1, y: -1)
+            cg.textPosition = CGPoint(x: size / 2 - ink0.midX, y: size / 2 - ink0.midY)
+            CTLineDraw(line2, cg)
+            cg.restoreGState()
         }
         badgeCache[key] = img
         return img
     }
 
     private func addBadge(to holder: PieceHolder, piece: Piece) {
-        let top = holder.tilt.boundingBox.max.y
-        let plane = SCNPlane(width: 0.42, height: 0.42)
+        let top = holder.modelHeight ?? max(holder.tilt.boundingBox.max.y, 0.8)
+        let size: CGFloat = webStyle ? 0.3 : 0.42
+        let plane = SCNPlane(width: size, height: size)
         let mat = SCNMaterial()
         mat.diffuse.contents = Self.badgeImage(kind: piece.kind, color: piece.color)
         mat.lightingModel = .constant
         mat.isDoubleSided = true
+        mat.readsFromDepthBuffer = false
+        mat.writesToDepthBuffer = false
         plane.materials = [mat]
         let node = SCNNode(geometry: plane)
-        node.position = SCNVector3(0, max(top, 0.8) + 0.3, 0)
+        node.name = "badge"
+        node.renderingOrder = 20
+        node.castsShadow = false
+        node.position = SCNVector3(0, top + Float(size) * 0.72, 0)
         let bb = SCNBillboardConstraint(); bb.freeAxes = .all
         node.constraints = [bb]
         holder.addChildNode(node)
@@ -260,17 +553,25 @@ final class ChessScene {
 
     /// Полная перестройка фигур по текущей доске модели.
     func setPosition(_ board: [[Piece?]]) {
+        lastBoard = board
+        if isFlipping { return }   // доска докрутится и перестроится сама
         piecesNode.childNodes.forEach { $0.removeFromParentNode() }
         mateShownOn = nil
+        liftedSquare = nil
         for row in 0..<8 {
             for col in 0..<8 {
                 guard let piece = board[row][col] else { continue }
                 let holder = PieceHolder(kind: piece.kind, color: piece.color)
                 holder.restYaw = facingYaw(piece: piece)
                 holder.eulerAngles.y = holder.restYaw
-                holder.tilt.addChildNode(PieceFactory.makeNode(piece: piece, theme: currentTheme))
+                if let web = Self.pieceProvider?(piece, currentTheme) {
+                    holder.tilt.addChildNode(web.node)
+                    holder.modelHeight = web.height
+                } else {
+                    holder.tilt.addChildNode(PieceFactory.makeNode(piece: piece, theme: currentTheme))
+                }
                 if Self.showBadges, currentTheme != .classic { addBadge(to: holder, piece: piece) }
-                holder.position = boardPosition(row: row, col: col, y: 0.06)
+                holder.position = boardPosition(row: row, col: col, y: pieceY)
                 holder.name = "piece_\(row)_\(col)"
                 piecesNode.addChildNode(holder)
             }
@@ -306,7 +607,8 @@ final class ChessScene {
         }
         let toName = "piece_\(to.row)_\(to.file)"
         let total = MotionTiming.duration(from: from, to: to, cinematic: cinematic)
-        let target = boardPosition(row: to.row, col: to.file, y: 0.06)
+        if isFlipping, let board = lastBoard { finishFlip(to: orientation == .white ? .black : .white, board: board) }
+        let target = boardPosition(row: to.row, col: to.file, y: pieceY)
 
         // Жертва: на клетке назначения либо (взятие на проходе) рядом
         var victim: PieceHolder?
@@ -330,7 +632,7 @@ final class ChessScene {
                 node.name = nil
                 rook = node
                 rookToName = "piece_\(to.row)_\(rookTo)"
-                rookTarget = boardPosition(row: to.row, col: rookTo, y: 0.06)
+                rookTarget = boardPosition(row: to.row, col: rookTo, y: pieceY)
             }
         }
 
@@ -350,15 +652,19 @@ final class ChessScene {
             if captureFx || cinematic { self.impactFlair(at: target, cinematic: cinematic) }
             self.impactEffects(victim: victim, at: target, dirX: dx, dirZ: dz, captureFx: captureFx)
         }
-        let moveAction = hopAction(mover, from: start, to: target, total: total, lift: lift, lean: lean,
-                                   impactAt: victim != nil ? Float(MotionTiming.impactFraction) : nil, onImpact: impact,
-                                   slide: slide, slowMo: cinematic && victim != nil)
+        let pace: Float = cinematic ? 1.35 : 1
+        let moveAction = profile.map { webMotion(mover, style: $0.motion, from: start, to: target, knight: isKnight, pace: pace,
+                                                 onArrive: victim != nil ? impact : nil) }
+            ?? hopAction(mover, from: start, to: target, total: total, lift: lift, lean: lean,
+                         impactAt: victim != nil ? Float(MotionTiming.impactFraction) : nil, onImpact: impact,
+                         slide: slide, slowMo: cinematic && victim != nil)
         if let rook {
             let rookStart = rook.position
             let rookDist = rookTarget.x - rookStart.x
             let rookLift: Float = 0.28 + abs(rookDist) * 0.02
-            rook.runAction(hopAction(rook, from: rookStart, to: rookTarget, total: total, lift: rookLift, lean: 0.1,
-                                     impactAt: nil, onImpact: nil)) { [weak rook] in
+            let rookAction = profile.map { .sequence([.wait(duration: 0.12), webMotion(rook, style: $0.motion, from: rookStart, to: rookTarget, knight: false, pace: pace, onArrive: nil)]) }
+                ?? hopAction(rook, from: rookStart, to: rookTarget, total: total, lift: rookLift, lean: 0.1, impactAt: nil, onImpact: nil)
+            rook.runAction(rookAction) { [weak rook] in
                 guard let rook else { return }
                 rook.position = rookTarget
                 rook.eulerAngles.y = rook.restYaw
@@ -449,6 +755,177 @@ final class ChessScene {
         }
     }
 
+    /// Ход в стиле вселенной — порт movePiece из js/three/board3d.js: машинка разворачивается и едет с
+    /// вращением колёс, хоккеист катится толчками и тормозит боком с ледяной крошкой, персонажи скачут
+    /// с приплюском, классика и кони летят дугой. onArrive — момент контакта (82 % пути), как в вебе.
+    private func webMotion(_ p: PieceHolder, style: String, from start: SCNVector3, to end: SCNVector3,
+                           knight: Bool, pace: Float, onArrive: (() -> Void)?) -> SCNAction {
+        let sx = start.x, sz = start.z, sy = start.y - pieceY
+        let tx = end.x, tz = end.z, y0 = pieceY
+        let dist = hypot(tx - sx, tz - sz)
+        let endYaw = p.restYaw
+        let startYaw = p.eulerAngles.y
+        let heading = atan2(tx - sx, tz - sz)
+        let dur = min(0.75, 0.3 + dist * 0.07) * pace
+        let m = p.tilt
+        var arrived = false
+        func arrive(_ t: Float) { if !arrived, t >= 0.82 { arrived = true; onArrive?() } }
+        let wheels = m.childNodes { n, _ in n.name == "wheel" }
+        let reels = m.childNodes { n, _ in n.name == "reel" }
+        var lastT: Float = 0
+        func lerp(_ a: Float, _ b: Float, _ t: Float) -> Float { a + (b - a) * t }
+        func finish() {
+            if !arrived { arrived = true; onArrive?() }
+        }
+
+        if style == "drive" && !knight {
+            let turn = 0.16 * pace, back = 0.2 * pace, total = turn + dur + back
+            return .customAction(duration: TimeInterval(total)) { _, el in
+                let time = min(total, Float(el)); let dt = max(0, time - lastT); lastT = time
+                if time < turn {
+                    p.eulerAngles.y = Self.lerpAngle(startYaw, heading, Self.easeInOut(time / turn))
+                } else if time < turn + dur {
+                    let k = (time - turn) / dur, ke = Self.easeInOut(k)
+                    p.position = SCNVector3(lerp(sx, tx, ke), y0 + sy * (1 - ke) + sin(.pi * k) * 0.03, lerp(sz, tz, ke))
+                    p.eulerAngles.y = heading
+                    m.eulerAngles.x = -sin(.pi * k) * 0.05
+                    let speed = (Float.pi * cos(.pi * (k - 0.5)) / 2) * dist / dur
+                    for w in wheels { w.eulerAngles.x += speed * dt / 0.1 }
+                    for r in reels { r.eulerAngles.x += dt * 9 }
+                    arrive(k)
+                } else {
+                    p.position = SCNVector3(tx, y0, tz)
+                    m.eulerAngles.x = 0
+                    p.eulerAngles.y = Self.lerpAngle(heading, endYaw, Self.easeInOut(min(1, (time - turn - dur) / back)))
+                    arrive(1)
+                }
+                if time >= total { finish() }
+            }
+        }
+
+        if style == "float" && !knight {
+            // Маги: каменная фигура поворачивается и со скрежетом скользит по доске, поднимая пыль (порт movePiece 'float')
+            let turn = 0.16 * pace, back = 0.2 * pace
+            let glide = dur + 0.12 * pace
+            let total = turn + glide + back
+            let dust = p.color == .white ? UIColor(red: 0.85, green: 0.82, blue: 0.77, alpha: 1) : UIColor(red: 0.42, green: 0.4, blue: 0.38, alpha: 1)
+            var puff: Float = 0
+            return .customAction(duration: TimeInterval(total)) { [weak self] _, el in
+                let time = min(total, Float(el)); let dt = max(0, time - lastT); lastT = time
+                if time < turn {
+                    p.eulerAngles.y = Self.lerpAngle(startYaw, heading, Self.easeInOut(time / turn))
+                } else if time < turn + glide {
+                    let k = (time - turn) / glide, ke = Self.easeInOut(k)
+                    let x = lerp(sx, tx, ke), z = lerp(sz, tz, ke)
+                    p.position = SCNVector3(x, y0 + sy * (1 - ke), z)
+                    p.eulerAngles.y = heading
+                    m.eulerAngles.z = sin(k * .pi * 6) * 0.025
+                    m.eulerAngles.x = 0.04 * sin(.pi * k)
+                    puff -= dt
+                    if puff <= 0 {
+                        puff = 0.07
+                        self?.spawnDust(at: SCNVector3(x - sin(heading) * 0.25, y0 + 0.05, z - cos(heading) * 0.25), color: dust, count: 3, size: 0.18)
+                    }
+                    arrive(k)
+                } else {
+                    p.position = SCNVector3(tx, y0, tz)
+                    m.eulerAngles = SCNVector3Zero
+                    p.eulerAngles.y = Self.lerpAngle(heading, endYaw, Self.easeInOut(min(1, (time - turn - glide) / back)))
+                    arrive(1)
+                }
+                if time >= total { finish() }
+            }
+        }
+
+        if style == "skate" {
+            let turn = 0.14 * pace, stop = 0.22 * pace, back = 0.2 * pace
+            let glide = dur + (knight ? 0.12 * pace : 0)
+            let total = turn + glide + stop + back
+            let side: Float = Bool.random() ? -1 : 1
+            let strides = Float(max(1, Int((dist * 0.9).rounded())))
+            var stopped = false
+            return .customAction(duration: TimeInterval(total)) { [weak self] _, el in
+                let time = min(total, Float(el))
+                if time < turn {
+                    let k = Self.easeInOut(time / turn)
+                    p.eulerAngles.y = Self.lerpAngle(startYaw, heading, k)
+                    m.eulerAngles.x = 0.14 * k
+                } else if time < turn + glide {
+                    let k = (time - turn) / glide, ke = Self.easeInOut(k)
+                    var y = sy * (1 - ke)
+                    if knight {
+                        y += sin(.pi * k) * 0.75
+                        p.eulerAngles.y = heading + .pi * 2 * Self.easeInOut(k)
+                        m.eulerAngles.x = 0.14 * (1 - k)
+                        m.eulerAngles.z = 0
+                    } else {
+                        p.eulerAngles.y = heading
+                        m.eulerAngles.z = sin(k * .pi * 2 * strides) * 0.12 * (1 - k * 0.7)
+                        m.eulerAngles.x = 0.14 + 0.06 * sin(k * .pi)
+                    }
+                    p.position = SCNVector3(lerp(sx, tx, ke), y0 + y, lerp(sz, tz, ke))
+                    arrive(k)
+                } else if time < turn + glide + stop {
+                    let k = (time - turn - glide) / stop
+                    if !stopped {
+                        stopped = true
+                        self?.spawnBurst(at: end, color: UIColor(red: 0.85, green: 0.95, blue: 1, alpha: 1), rate: knight ? 160 : 260)
+                        self?.onSlideStop?()
+                    }
+                    p.position = SCNVector3(tx, y0, tz)
+                    p.eulerAngles.y = heading + side * (.pi / 2) * Self.easeOut(k)
+                    m.eulerAngles.x = 0.14 * (1 - k)
+                    m.eulerAngles.z = -side * 0.2 * sin(.pi * k)
+                    arrive(1)
+                } else {
+                    let k = Self.easeInOut(min(1, (time - turn - glide - stop) / back))
+                    p.eulerAngles.y = Self.lerpAngle(heading + side * .pi / 2, endYaw, k)
+                    m.eulerAngles.x = 0
+                    m.eulerAngles.z = 0
+                }
+                if time >= total { finish() }
+            }
+        }
+
+        if style == "hop" {
+            let hops = Float(max(1, min(3, Int(dist.rounded()))))
+            let hopT = 0.22 * pace, settleT = 0.12 * pace
+            let total = hopT * hops + settleT
+            return .customAction(duration: TimeInterval(total)) { _, el in
+                let time = min(total, Float(el)), raw = time / total
+                let k = min(1, raw * total / (hopT * hops)), ke = Self.easeInOut(k)
+                let hk = (k * hops).truncatingRemainder(dividingBy: 1)
+                let hopH = (knight ? 0.55 : 0.22 + dist * 0.03) * sin(.pi * hk)
+                p.position = SCNVector3(lerp(sx, tx, ke), y0 + sy * (1 - ke) + (k < 1 ? hopH : 0), lerp(sz, tz, ke))
+                p.eulerAngles.y = k < 1 ? Self.lerpAngle(startYaw, heading, min(1, k * 4))
+                                        : Self.lerpAngle(heading, endYaw, min(1, (time - hopT * hops) / settleT))
+                let squash = k < 1 ? 1 - 0.1 * cos(.pi * 2 * hk) : 1
+                let w = 1 / squash.squareRoot()
+                m.scale = SCNVector3(w, squash, w)
+                arrive(k)
+                if time >= total { m.scale = SCNVector3(1, 1, 1); finish() }
+            }
+        }
+
+        // Классика и прыжки коней: дуга с подъёмом (у машинки-коня — сальто с вращением колёс)
+        let lift: Float = knight ? 0.9 : 0.28 + dist * 0.02
+        let flipSpin = style == "drive" && knight
+        let total = dur + (knight ? 0.1 : 0)
+        return .customAction(duration: TimeInterval(total)) { _, el in
+            let time = min(total, Float(el)); let dt = max(0, time - lastT); lastT = time
+            let raw = time / total, e = Self.easeInOut(raw)
+            p.position = SCNVector3(lerp(sx, tx, e), y0 + lerp(sy, 0, e) + sin(.pi * e) * lift, lerp(sz, tz, e))
+            if flipSpin {
+                p.eulerAngles.y = Self.lerpAngle(startYaw, endYaw, e) + .pi * 2 * Self.easeInOut(raw)
+                for w in wheels { w.eulerAngles.x += dt * 25 }
+            } else {
+                p.eulerAngles.y = Self.lerpAngle(startYaw, endYaw, e)
+            }
+            arrive(e)
+            if time >= total { finish() }
+        }
+    }
+
     private static func easeInOut(_ x: Float) -> Float { x < 0.5 ? 2 * x * x : 1 - pow(-2 * x + 2, 2) / 2 }
     private static func easeOut(_ x: Float) -> Float { 1 - pow(1 - x, 3) }
 
@@ -510,6 +987,29 @@ final class ChessScene {
                 },
                 .scale(to: 1.4, duration: 0.12),
                 .scale(to: 0.01, duration: 0.15),
+                .removeFromParentNode()
+            ]))
+        case .magic:
+            // Каменная фигура: удар качает её назад, она проскальзывает — и разлетается обломками в облаке пыли (fxSmash)
+            let light = victim.color == .white
+            spawnBurst(at: SCNVector3(pos.x + dirX * 0.1, pos.y + 0.5, pos.z + dirZ * 0.1), color: UIColor(red: 1, green: 0.96, blue: 0.87, alpha: 1), rate: 260)
+            let base = victim.position
+            let len = max(0.001, (dirX * dirX + dirZ * dirZ).squareRoot())
+            let ux = dirX / len, uz = dirZ / len
+            victim.runAction(.sequence([
+                .customAction(duration: 0.32) { node, t in
+                    guard let v = node as? PieceHolder else { return }
+                    let raw = Float(t) / 0.32
+                    let k = ChessScene.easeOut(min(1, raw * 2))
+                    v.position = SCNVector3(base.x + ux * 0.25 * k + Float.random(in: -0.015...0.015), base.y,
+                                            base.z + uz * 0.25 * k + Float.random(in: -0.015...0.015))
+                    let tilt = sin(min(1, raw * 1.6) * .pi) * 0.32
+                    v.tilt.eulerAngles.x = uz * tilt
+                    v.tilt.eulerAngles.z = -ux * tilt
+                },
+                .run { [weak self] node in
+                    DispatchQueue.main.async { self?.shatterStone(at: node.position, light: light, dirX: ux, dirZ: uz) }
+                },
                 .removeFromParentNode()
             ]))
         case .hockey:
@@ -586,9 +1086,16 @@ final class ChessScene {
 
         flashNode.removeAllActions()
         flashNode.position = SCNVector3(pos.x, pos.y + 1.0, pos.z)
+        // Вспышка гаснет и по завершении действия, и отдельным таймером: иногда завершение не приходило,
+        // свет оставался на 4000 и засвечивал доску до конца партии (замечено на «Магах», 01.12.2026)
         flashNode.runAction(.customAction(duration: 0.35) { [weak self] n, t in
-            self?.flashNode.light?.intensity = 4000 * pow(1 - t / 0.35, 2)
+            self?.flashNode.light?.intensity = t >= 0.35 ? 0 : 4000 * pow(1 - t / 0.35, 2)
         }) { [weak self] in self?.flashNode.light?.intensity = 0 }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            guard let self, !self.flashNode.hasActions else { return }
+            self.flashNode.light?.intensity = 0
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in self?.flashNode.light?.intensity = 0 }
 
         let ring = makeRingNode()
         ring.position = SCNVector3(pos.x, 0.09, pos.z)
@@ -645,6 +1152,148 @@ final class ChessScene {
         flashNode.runAction(.sequence([.wait(duration: 0.3), .run { [weak self] _ in self?.flashNode.light?.intensity = 0 }]))
     }
 
+    private static func stoneMaterial(_ light: Bool) -> SCNMaterial {
+        let m = SCNMaterial()
+        m.diffuse.contents = light ? UIColor(red: 0.91, green: 0.88, blue: 0.82, alpha: 1) : UIColor(red: 0.3, green: 0.28, blue: 0.27, alpha: 1)
+        m.roughness.contents = 0.9
+        m.lightingModel = .physicallyBased
+        return m
+    }
+    private static let stoneLight = stoneMaterial(true)
+    private static let stoneDark = stoneMaterial(false)
+
+    /// Фигура «Магов» разлетается: крупные и мелкие каменные обломки, облако каменной пыли.
+    private func shatterStone(at pos: SCNVector3, light: Bool, dirX: Float, dirZ: Float) {
+        let dust = light ? UIColor(red: 0.85, green: 0.82, blue: 0.77, alpha: 1) : UIColor(red: 0.42, green: 0.4, blue: 0.38, alpha: 1)
+        spawnDust(at: SCNVector3(pos.x, pos.y + 0.2, pos.z), color: dust, count: 18, size: 0.32, speed: 0.9, life: 1.4)
+        let mat = light ? Self.stoneLight : Self.stoneDark
+        for i in 0..<24 {
+            let big = i < 7
+            let s = CGFloat(big ? Float.random(in: 0.09...0.14) : Float.random(in: 0.04...0.08))
+            let geo = SCNBox(width: s, height: s * CGFloat(Float.random(in: 0.6...1)), length: s * CGFloat(Float.random(in: 0.7...1.2)), chamferRadius: s * 0.15)
+            geo.materials = [mat]
+            let chunk = SCNNode(geometry: geo)
+            let p0 = SCNVector3(pos.x + Float.random(in: -0.15...0.15), pos.y + Float.random(in: 0.08...0.8), pos.z + Float.random(in: -0.15...0.15))
+            chunk.position = p0
+            piecesNode.addChildNode(chunk)
+            let a = Float.random(in: 0...(2 * .pi)), sp = Float.random(in: 0.6...2.4)
+            let vx = cos(a) * sp + dirX * 1.6, vz = sin(a) * sp + dirZ * 1.6, vy = Float.random(in: 1.0...3.4)
+            let spin = SCNVector3(Float.random(in: -9...9), Float.random(in: -9...9), Float.random(in: -9...9))
+            let floorY = pieceY + Float(s) * 0.4
+            let fly = SCNAction.customAction(duration: 1.1) { node, time in
+                let t = Float(time)
+                var y = p0.y + vy * t - 4.9 * t * t
+                var x = p0.x + vx * t, z = p0.z + vz * t
+                if y < floorY {   // упал на доску — лежит, чуть прокатившись
+                    let tf = (vy + (vy * vy + 19.6 * (p0.y - floorY)).squareRoot()) / 9.8
+                    let slide = min(t, tf) + (t - min(t, tf)) * 0.25
+                    x = p0.x + vx * slide; z = p0.z + vz * slide; y = floorY
+                } else {
+                    node.eulerAngles = SCNVector3(spin.x * t, spin.y * t, spin.z * t)
+                }
+                node.position = SCNVector3(x, y, z)
+            }
+            chunk.runAction(.sequence([fly, .wait(duration: 0.6), .fadeOut(duration: 0.5), .removeFromParentNode()]))
+        }
+    }
+
+    /// Мягкое круглое пятно для частиц пыли (без картинки SceneKit рисует квадраты).
+    private static let softDot: UIImage = {
+        let n: CGFloat = 64
+        return UIGraphicsImageRenderer(size: CGSize(width: n, height: n)).image { ctx in
+            let colors = [UIColor(white: 1, alpha: 1).cgColor, UIColor(white: 1, alpha: 0.5).cgColor, UIColor(white: 1, alpha: 0).cgColor] as CFArray
+            let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 0.45, 1])!
+            ctx.cgContext.drawRadialGradient(g, startCenter: CGPoint(x: n / 2, y: n / 2), startRadius: 0,
+                                             endCenter: CGPoint(x: n / 2, y: n / 2), endRadius: n / 2, options: [])
+        }
+    }()
+
+    /// Пыль: мягкие серые клубы без свечения (burst с обычным смешиванием в вебе).
+    private func spawnDust(at pos: SCNVector3, color: UIColor, count: Int, size: CGFloat, speed: CGFloat = 0.3, life: CGFloat = 0.9) {
+        let ps = SCNParticleSystem()
+        ps.birthRate = CGFloat(count) / 0.05
+        ps.emissionDuration = 0.05
+        ps.loops = false
+        ps.particleLifeSpan = life
+        ps.particleLifeSpanVariation = life * 0.3
+        ps.particleVelocity = speed
+        ps.particleVelocityVariation = speed * 0.6
+        ps.spreadingAngle = 80
+        ps.emittingDirection = SCNVector3(0, 1, 0)
+        ps.emitterShape = SCNSphere(radius: 0.08)
+        ps.particleSize = size
+        ps.particleSizeVariation = size * 0.4
+        ps.particleImage = Self.softDot
+        ps.particleColor = color.withAlphaComponent(0.35)
+        ps.blendMode = .alpha
+        ps.acceleration = SCNVector3(0, 0.15, 0)
+        ps.particleAngularVelocity = 30
+        let grow = SCNParticlePropertyController(animation: {
+            let a = CAKeyframeAnimation(); a.values = [0.7, 1.3, 1.7]; a.keyTimes = [0, 0.5, 1]; return a
+        }())
+        let fade = SCNParticlePropertyController(animation: {
+            let a = CAKeyframeAnimation(); a.values = [0.0, 1.0, 0.0]; a.keyTimes = [0, 0.15, 1]; return a
+        }())
+        ps.propertyControllers = [.size: grow, .opacity: fade]
+        let node = SCNNode()
+        node.position = pos
+        node.addParticleSystem(ps)
+        piecesNode.addChildNode(node)
+        node.runAction(.sequence([.wait(duration: Double(life) * 1.4 + 0.2), .removeFromParentNode()]))
+    }
+
+    // ---------- Сова (Маги) ----------
+
+    private func scheduleOwl(after delay: Double) {
+        scnScene.rootNode.runAction(.sequence([.wait(duration: delay), .run { [weak self] _ in
+            DispatchQueue.main.async { self?.flyOwl() }
+        }]), forKey: "owl")
+    }
+
+    /// Сова пролетает над доской по дуге, взмахи чередуются с планированием; на трети пути ухает.
+    private func flyOwl() {
+        guard currentTheme == .magic, let owl = Self.owlProvider?(.magic) else { return }
+        let next = { [weak self] in self?.scheduleOwl(after: Double.random(in: 16...32)) }
+        owl.name = "owlFlight"
+        // Тень совы ломала карту теней солнца: после пролёта доска засвечивалась до конца партии
+        owl.enumerateHierarchy { n, _ in n.castsShadow = false }
+        owl.scale = SCNVector3(0.95, 0.95, 0.95)
+        let wingL = owl.childNode(withName: "wingL", recursively: true)
+        let wingR = owl.childNode(withName: "wingR", recursively: true)
+        scnScene.rootNode.addChildNode(owl)
+        let dir: Float = Bool.random() ? 1 : -1
+        // Над дальней половиной доски и выше фигур: камера Apple TV ниже и ближе, чем в вебе
+        let z0 = Float.random(in: -3.0...0.5), bend = Float.random(in: -1.2...1.2)
+        let y0 = Float.random(in: 2.8...3.4), dip = Float.random(in: 0.3...0.6)
+        let dur = Double.random(in: 5.5...6.5)
+        func at(_ k: Float) -> SIMD3<Float> { SIMD3(dir * (-8 + 16 * k), y0 - sin(.pi * k) * dip, z0 + sin(.pi * k) * bend) }
+        var hooted = false
+        owl.runAction(.customAction(duration: dur) { [weak self] node, el in
+            let raw = Float(Double(el) / dur)
+            let p = at(raw)
+            var q = at(min(1, raw + 0.01))
+            if raw >= 0.99 { q = p + SIMD3(dir, 0, 0) }
+            node.simdPosition = p
+            let dx = q.x - p.x, dz = q.z - p.z
+            let yaw = atan2(dx, dz), pitch = atan2(p.y - q.y, hypot(dx, dz)) * 0.8
+            let roll = -dir * cos(.pi * raw) * bend * 0.1
+            // Порядок YXZ, как rotation.order в вебе
+            node.simdOrientation = simd_quatf(angle: yaw, axis: SIMD3(0, 1, 0)) * simd_quatf(angle: pitch, axis: SIMD3(1, 0, 0))
+                * simd_quatf(angle: roll, axis: SIMD3(0, 0, 1))
+            let time = raw * Float(dur)
+            let flap = time.truncatingRemainder(dividingBy: 2.4) < 1.4
+            let a = flap ? sin(time * 12) * 0.75 : 0.1 + sin(time * 3) * 0.04
+            wingR?.eulerAngles.z = a
+            wingL?.eulerAngles.z = -a
+            if !hooted, raw > 0.35 {
+                hooted = true
+                DispatchQueue.main.async { self?.onAmbient?("owl") }
+            }
+        }) {
+            DispatchQueue.main.async { owl.removeFromParentNode(); next() }
+        }
+    }
+
     /// Облачко частиц в точке: один короткий всплеск, узел удаляется сам (порт burst() из js/three).
     private func spawnBurst(at pos: SCNVector3, color: UIColor, rate: CGFloat) {
         let ps = SCNParticleSystem()
@@ -675,6 +1324,14 @@ final class ChessScene {
     /// Курсор пульта Apple TV: рамка по краю клетки и пульсирующая стрелка над ней — видны и поверх фигур.
     func setHighlights(selected: Square?, targets: [Square], lastMove: (from: Square, to: Square)?, check: Square?,
                        cursor: Square? = nil, captures: Set<Square> = []) {
+        lastHighlights = (selected, targets, lastMove, check, cursor, captures)
+        if webStyle {
+            drawWebHighlights(selected: selected, targets: targets, lastMove: lastMove, check: check, cursor: cursor, captures: captures)
+            return
+        }
+        hlPlane?.removeFromParentNode(); hlPlane = nil
+        cursorNode?.removeFromParentNode(); cursorNode = nil
+        checkRing?.removeFromParentNode(); checkRing = nil
         highlightNode.childNodes.forEach { $0.removeFromParentNode() }
         if let lastMove {
             addMarker(square: lastMove.from, color: UIColor.systemBlue.withAlphaComponent(0.4), height: 0.015)
@@ -704,6 +1361,190 @@ final class ChessScene {
         }
         if let cursor { addCursor(square: cursor, onCapture: captures.contains(cursor) && targets.contains(cursor)) }
         lastCheck = check
+    }
+
+    private var lastHighlights: (selected: Square?, targets: [Square], lastMove: (from: Square, to: Square)?, check: Square?,
+                                 cursor: Square?, captures: Set<Square>)?
+    private var hlPlane: SCNNode?
+    private var cursorNode: SCNNode?
+    private var cursorOnCapture = false
+    private var checkRing: SCNNode?
+    private var liftedSquare: Square?
+
+    /// Подсветка как drawHighlights в вебе: слой-картинка поверх поля (последний ход, выбор, точки ходов,
+    /// уголки взятия, радиальное пятно шаха) + пульсирующее кольцо шаха, подъём выбранной фигуры
+    /// и курсор пульта, который плавно скользит между клетками.
+    private func drawWebHighlights(selected: Square?, targets: [Square], lastMove: (from: Square, to: Square)?, check: Square?,
+                                   cursor: Square?, captures: Set<Square>) {
+        // Старые маркеры процедурной сцены
+        for n in highlightNode.childNodes where n !== hlPlane && n !== cursorNode && n !== checkRing { n.removeFromParentNode() }
+        let S: CGFloat = 1024, cs = S / 8
+        let pal: (last: UIColor, sel: UIColor, dot: UIColor, cap: UIColor)
+        switch currentTheme {
+        case .classic: pal = (UIColor(red: 1, green: 214 / 255, blue: 90 / 255, alpha: 0.42), UIColor(red: 120 / 255, green: 200 / 255, blue: 1, alpha: 0.5),
+                              UIColor(red: 30 / 255, green: 20 / 255, blue: 10 / 255, alpha: 0.38), UIColor(red: 200 / 255, green: 40 / 255, blue: 40 / 255, alpha: 0.55))
+        case .cars: pal = (UIColor(red: 1, green: 225 / 255, blue: 77 / 255, alpha: 0.45), UIColor(red: 80 / 255, green: 220 / 255, blue: 1, alpha: 0.5),
+                           UIColor(red: 15 / 255, green: 15 / 255, blue: 20 / 255, alpha: 0.42), UIColor(red: 230 / 255, green: 30 / 255, blue: 30 / 255, alpha: 0.6))
+        case .hospital: pal = (UIColor(red: 1, green: 200 / 255, blue: 90 / 255, alpha: 0.45), UIColor(red: 120 / 255, green: 120 / 255, blue: 1, alpha: 0.42),
+                               UIColor(red: 20 / 255, green: 80 / 255, blue: 90 / 255, alpha: 0.42), UIColor(red: 230 / 255, green: 50 / 255, blue: 80 / 255, alpha: 0.55))
+        case .hockey: pal = (UIColor(red: 1, green: 196 / 255, blue: 40 / 255, alpha: 0.48), UIColor(red: 40 / 255, green: 140 / 255, blue: 1, alpha: 0.45),
+                             UIColor(red: 12 / 255, green: 40 / 255, blue: 80 / 255, alpha: 0.45), UIColor(red: 225 / 255, green: 30 / 255, blue: 40 / 255, alpha: 0.62))
+        case .magic: pal = (UIColor(red: 1, green: 200 / 255, blue: 90 / 255, alpha: 0.4), UIColor(red: 170 / 255, green: 110 / 255, blue: 1, alpha: 0.5),
+                            UIColor(red: 160 / 255, green: 110 / 255, blue: 1, alpha: 0.55), UIColor(red: 230 / 255, green: 50 / 255, blue: 90 / 255, alpha: 0.6))
+        }
+        // Клетка в картинке: столбец/ряд по мировым x/z (учитывает разворот доски)
+        func cell(_ sq: Square) -> CGRect {
+            let p = boardPosition(row: sq.row, col: sq.file, y: 0)
+            return CGRect(x: CGFloat(p.x + 3.5) * cs, y: CGFloat(p.z + 3.5) * cs, width: cs, height: cs)
+        }
+        let img = UIGraphicsImageRenderer(size: CGSize(width: S, height: S)).image { ctx in
+            let g = ctx.cgContext
+            if let lastMove {
+                g.setFillColor(pal.last.cgColor)
+                g.fill(cell(lastMove.from)); g.fill(cell(lastMove.to))
+            }
+            if let selected { g.setFillColor(pal.sel.cgColor); g.fill(cell(selected)) }
+            if let check {
+                let r = cell(check), c = CGPoint(x: r.midX, y: r.midY)
+                let colors = [UIColor(red: 1, green: 0.16, blue: 0.16, alpha: 0.95).cgColor, UIColor(red: 1, green: 0.16, blue: 0.16, alpha: 0.45).cgColor,
+                              UIColor(red: 1, green: 0.16, blue: 0.16, alpha: 0).cgColor] as CFArray
+                let grad = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 0.6, 1])!
+                g.saveGState(); g.clip(to: r)
+                g.drawRadialGradient(grad, startCenter: c, startRadius: cs * 0.1, endCenter: c, endRadius: cs * 0.72, options: [])
+                g.restoreGState()
+            }
+            for t in targets {
+                let r = cell(t)
+                if captures.contains(t) {
+                    g.setFillColor(pal.cap.cgColor)
+                    let k = cs * 0.3
+                    for (cx, cy, dx, dy) in [(r.minX, r.minY, 1.0, 1.0), (r.maxX, r.minY, -1, 1), (r.minX, r.maxY, 1, -1), (r.maxX, r.maxY, -1, -1)] {
+                        g.move(to: CGPoint(x: cx, y: cy)); g.addLine(to: CGPoint(x: cx + dx * k, y: cy)); g.addLine(to: CGPoint(x: cx, y: cy + dy * k))
+                        g.closePath(); g.fillPath()
+                    }
+                } else {
+                    g.setFillColor(pal.dot.cgColor)
+                    g.fillEllipse(in: CGRect(x: r.midX - cs * 0.15, y: r.midY - cs * 0.15, width: cs * 0.3, height: cs * 0.3))
+                }
+            }
+        }
+        if hlPlane == nil {
+            let plane = SCNPlane(width: 8, height: 8)
+            let m = SCNMaterial()
+            m.lightingModel = .constant
+            m.writesToDepthBuffer = false
+            m.blendMode = .alpha
+            plane.materials = [m]
+            let n = SCNNode(geometry: plane)
+            n.eulerAngles.x = -.pi / 2
+            n.position = SCNVector3(0, 0.006, 0)
+            n.renderingOrder = 2
+            n.castsShadow = false
+            highlightNode.addChildNode(n)
+            hlPlane = n
+        }
+        hlPlane?.geometry?.firstMaterial?.diffuse.contents = img
+
+        // Кольцо шаха: пульсирует, как checkRing в вебе
+        if let check {
+            if checkRing == nil {
+                let ring = SCNTube(innerRadius: 0.4, outerRadius: 0.56, height: 0.004)
+                ring.radialSegmentCount = 48
+                let m = glowMaterial(UIColor(red: 1, green: 0.18, blue: 0.18, alpha: 1))
+                m.blendMode = .add
+                m.transparency = 0.8
+                ring.materials = [m]
+                let n = SCNNode(geometry: ring)
+                n.renderingOrder = 3
+                n.castsShadow = false
+                n.runAction(.repeatForever(.sequence([.scale(to: 1.15, duration: 0.45), .scale(to: 0.92, duration: 0.45)])))
+                highlightNode.addChildNode(n)
+                checkRing = n
+            }
+            checkRing?.position = boardPosition(row: check.row, col: check.file, y: 0.012)
+        } else {
+            checkRing?.removeFromParentNode(); checkRing = nil
+        }
+
+        // Подъём выбранной фигуры (syncSelection: 0.14 с «отскоком», опускание — плавно)
+        if liftedSquare != selected {
+            if let old = liftedSquare, let h = pieceNode(at: old) {
+                h.tilt.runAction(Self.liftAction(from: h.tilt.position.y, to: 0, back: false), forKey: "lift")
+            }
+            if let sel = selected, let h = pieceNode(at: sel) {
+                h.tilt.runAction(Self.liftAction(from: h.tilt.position.y, to: 0.14, back: true), forKey: "lift")
+            }
+            liftedSquare = selected
+        }
+
+        // Курсор пульта: рамка-подсветка клетки и стрелка над ней; при смене клетки — скольжение
+        if let cursor {
+            let onCap = captures.contains(cursor) && targets.contains(cursor)
+            if cursorNode == nil || cursorOnCapture != onCap {
+                let pos = cursorNode?.position
+                cursorNode?.removeFromParentNode()
+                let n = makeCursorNode(onCapture: onCap)
+                n.position = pos ?? boardPosition(row: cursor.row, col: cursor.file, y: 0)
+                highlightNode.addChildNode(n)
+                cursorNode = n
+                cursorOnCapture = onCap
+                n.opacity = 0
+                n.runAction(.fadeIn(duration: 0.2))
+            }
+            let to = boardPosition(row: cursor.row, col: cursor.file, y: 0)
+            let move = SCNAction.move(to: to, duration: 0.14)
+            move.timingMode = .easeOut
+            cursorNode?.runAction(move, forKey: "glide")
+        } else if let n = cursorNode {
+            cursorNode = nil
+            n.runAction(.sequence([.fadeOut(duration: 0.15), .removeFromParentNode()]))
+        }
+    }
+
+    private func pieceNode(at sq: Square) -> PieceHolder? {
+        piecesNode.childNode(withName: "piece_\(sq.row)_\(sq.file)", recursively: false) as? PieceHolder
+    }
+
+    private static func liftAction(from: Float, to: Float, back: Bool) -> SCNAction {
+        .customAction(duration: 0.18) { node, t in
+            let x = Float(min(1, Double(t) / 0.18))
+            let e: Float
+            if back { let c1: Float = 1.70158, c3 = c1 + 1; e = 1 + c3 * pow(x - 1, 3) + c1 * pow(x - 1, 2) }
+            else { e = 1 - pow(1 - x, 3) }
+            node.position.y = from + (to - from) * e
+        }
+    }
+
+    /// Курсор: светящаяся рамка по краю клетки (пульсирует) и «капля»-стрелка над клеткой.
+    private func makeCursorNode(onCapture: Bool) -> SCNNode {
+        let color = onCapture ? UIColor(red: 1, green: 0.3, blue: 0.3, alpha: 1) : UIColor(red: 0.2, green: 0.95, blue: 1, alpha: 1)
+        let root = SCNNode()
+        let frame = SCNNode()
+        let mat = glowMaterial(color)
+        let t: CGFloat = 0.08, half = tileSize / 2 - 0.04, len = tileSize - 0.08 + t
+        for (dx, dz, horizontal) in [(0.0, -1.0, true), (0.0, 1.0, true), (-1.0, 0.0, false), (1.0, 0.0, false)] {
+            let box = SCNBox(width: horizontal ? len : t, height: 0.03, length: horizontal ? t : len, chamferRadius: 0)
+            box.materials = [mat]
+            let n = SCNNode(geometry: box)
+            n.position = SCNVector3(Float(dx * Double(half)), 0.02, Float(dz * Double(half)))
+            n.renderingOrder = 100
+            n.castsShadow = false
+            frame.addChildNode(n)
+        }
+        frame.runAction(.repeatForever(.sequence([.scale(to: 1.05, duration: 0.45), .scale(to: 0.97, duration: 0.45)])))
+        root.addChildNode(frame)
+        let cone = SCNCone(topRadius: 0.15, bottomRadius: 0, height: 0.42)
+        cone.materials = [glowMaterial(color)]
+        let arrow = SCNNode(geometry: cone)
+        arrow.eulerAngles.x = .pi
+        arrow.position = SCNVector3(0, 2.3, 0)
+        arrow.renderingOrder = 200
+        arrow.castsShadow = false
+        let bob = SCNAction.sequence([.moveBy(x: 0, y: 0.22, z: 0, duration: 0.5), .moveBy(x: 0, y: -0.22, z: 0, duration: 0.5)])
+        bob.timingMode = .easeInEaseOut
+        arrow.runAction(.repeatForever(bob))
+        root.addChildNode(arrow)
+        return root
     }
 
     private func glowMaterial(_ color: UIColor) -> SCNMaterial {
@@ -802,6 +1643,8 @@ final class PieceHolder: SCNNode {
     let color: PieceColor
     let tilt = SCNNode()
     var restYaw: Float = 0
+    /// Высота модели из веб-выгрузки (userData.height) — для значка над головой.
+    var modelHeight: Float?
 
     init(kind: PieceKind, color: PieceColor) {
         self.kind = kind
@@ -920,6 +1763,10 @@ enum PieceFactory {
 }
 
 extension UIColor {
+    convenience init(hex: UInt32) {
+        self.init(red: CGFloat((hex >> 16) & 255) / 255, green: CGFloat((hex >> 8) & 255) / 255, blue: CGFloat(hex & 255) / 255, alpha: 1)
+    }
+
     convenience init?(hex: String) {
         var s = hex
         if s.hasPrefix("#") { s.removeFirst() }

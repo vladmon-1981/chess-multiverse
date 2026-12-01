@@ -18,7 +18,7 @@
         'Голос диктора': 'Announcer voice',
         'Во весь экран': 'Full screen',
         'Шахматы': 'Chess',
-        'Трёхмерные фигуры, четыре вселенные, живой звук': '3D pieces, four universes, live sound',
+        'Трёхмерные фигуры, пять вселенных, живой звук': '3D pieces, five universes, live sound',
         'Выбери вселенную': 'Choose a universe',
         'Вселенная': 'Universe',
         'Классика': 'Classic',
@@ -29,6 +29,8 @@
         'Доктор Ольха против аномалий': 'Dr. Alder vs. the anomalies',
         'Хоккей': 'Hockey',
         '«Ледяные Лисы» против «Полярных Ястребов»': 'Ice Foxes vs. Polar Hawks',
+        'Маги и чародеи': 'Mages & Sorcerers',
+        'Орден Рассвета против Круга Полуночи': 'Order of Dawn vs. Circle of Midnight',
         'Как тебя зовут?': 'What is your name?',
         'Твоё имя': 'Your name',
         'Играть с компьютером': 'Play the computer',
@@ -73,6 +75,9 @@
         'Голос живее с улучшенной версией: Настройки iPhone → Универсальный доступ → Устный контент → Голоса → Русский → Милена или Юрий (улучшенный)': 'For a livelier voice, download an Enhanced voice: iPhone Settings → Accessibility → Spoken Content → Voices → English',
         'Срубленных фигур пока нет': 'No captures yet',
         'Диктор': 'Announcer',
+        '🌐 Язык': '🌐 Language',
+        'Язык': 'Language',
+        'Сменить язык? Текущая партия будет потеряна.': 'Change language? The current game will be lost.',
         'Звук включён': 'Sound on',
         'Звук выключен': 'Sound off',
         'Все звуки': 'All sounds',
@@ -534,6 +539,73 @@
                     promote: [
                         (c) => `What a turn! The junior has grown into a real star! ${c.side} gets stronger!`,
                         () => 'A new team leader is called up from the juniors!'
+                    ]
+                }
+            }
+        },
+        magic: {
+            name: 'Mages & Sorcerers',
+            tagline: 'Order of Dawn vs. Circle of Midnight',
+            sides: { w: 'Order of Dawn', b: 'Circle of Midnight' },
+            pieceNames: {
+                w: { k: 'Archmage of Dawn', q: 'Enchantress of Dawn', r: 'White Tower', b: 'Wizard of Dawn', n: 'Rider of Dawn', p: 'Soldier of Dawn' },
+                b: { k: 'Lord of Midnight', q: 'Sorceress of Midnight', r: 'Black Tower', b: 'Warlock', n: 'Rider of Midnight', p: 'Soldier of Midnight' }
+            },
+            texts: {
+                start: 'The duel of mages begins. May the strongest spell win!',
+                yourMove: 'Your move, sorcerer',
+                sideMove: (side) => `${side} casts`,
+                thinking: 'Your opponent is leafing through the spellbook',
+                check: 'Check! A spell is aimed at the lord!',
+                win: { title: 'Victory!', sub: 'Your magic is stronger: the duel is won.' },
+                lose: { title: 'Defeat', sub: 'Your opponent’s charms were stronger. Rematch?' },
+                pvpWin: { title: 'Checkmate!', sub: (name) => `${name} wins the magic duel!` },
+                draw: { title: 'Draw', sub: 'The mages are equally strong: the duel ends in a draw.' }
+            },
+            voice: {
+                start: [
+                    'The candles are lit, the books are open. The duel of mages begins!',
+                    'Welcome to the hall of spells. May the strongest sorcerer win!'
+                ],
+                check: 'Check! A spell is aimed at the lord!',
+                win: ['Checkmate! Your magic has won!', 'Checkmate! The duel is won: magic is on your side!'],
+                lose: 'Checkmate. Your opponent’s charms were stronger.',
+                pvpWin: (name) => `Checkmate! The sorcerer ${name} wins!`,
+                draw: 'A draw. The mages are equally strong.',
+                resignWin: 'Your opponent broke their staff. Victory!',
+                resignLose: 'You left the duel.',
+                comments: {
+                    move: [
+                        (c) => `${c.actor} moves to a new place.`,
+                        () => 'The air trembles with magic...',
+                        (c) => `${c.side} weave a new spell.`,
+                        () => 'The candles flicker. Something is coming.',
+                        (c) => `${c.side} gather their power. ${c.opp}, be on your guard.`,
+                        () => 'Quiet... You can hear the pages of the spellbook rustle.'
+                    ],
+                    capture: [
+                        (c) => `Smash! ${c.victim} shatters into stone fragments.`,
+                        (c) => `${c.actor} casts, and ${c.victim} leaves the duel!`,
+                        () => 'A flash! One mage fewer.',
+                        (c) => `Powerful charms! ${c.side} take a piece.`
+                    ],
+                    bigCapture: [
+                        (c) => `Incredible! ${c.victim} is smashed to rubble! A heavy loss for ${c.opp}!`,
+                        (c) => `A mighty spell! ${c.victim} leaves the hall!`,
+                        () => 'What magic! The strongest mage is out!'
+                    ],
+                    check: [
+                        () => 'Check! The lord’s protective charms are cracking!',
+                        (c) => `Check! ${c.side} point their staffs at the lord!`,
+                        () => 'Danger! A spell is already flying at the lord!'
+                    ],
+                    castle: [
+                        () => 'Castling! The lord takes cover behind the tower walls.',
+                        (c) => `${c.side} raise a magic shield.`
+                    ],
+                    promote: [
+                        () => 'A miracle! The acolyte has passed the initiation and become a mighty mage!',
+                        (c) => `${c.side} gain a strong new sorcerer!`
                     ]
                 }
             }

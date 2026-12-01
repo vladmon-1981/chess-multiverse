@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<!-- Фоны вселенных для Apple TV из css/styles.css (без анимированных слоёв — их рисует SwiftUI).
+     Снимки 1920×1080: tools/tv_backdrops.sh → ios/ChessMultiverse3D/tvOS/Resources/backdrops/ -->
+<html lang="ru"><head><meta charset="UTF-8">
+<link rel="stylesheet" href="../css/styles.css">
+<style>
+  .flashes, .lamp, .stars, .motes { display: none !important; }
+  .bg { transition: none !important; }
+  .topbar, .screens { display: none !important; }
+</style></head>
+<body data-theme="classic" data-screen="menu">
+<div class="backdrop" aria-hidden="true">
+  <div class="bg bg-cosmos"><div class="stars"></div><div class="stars stars-2"></div></div>
+  <div class="bg bg-classic"></div>
+  <div class="bg bg-cars"><div class="mesas"></div></div>
+  <div class="bg bg-hospital"><div class="lamp lamp-1"></div><div class="lamp lamp-2"></div></div>
+  <div class="bg bg-hockey"><div class="stands"></div><div class="flashes"></div></div>
+  <div class="bg bg-magic"><div class="windows"></div><div class="candles"></div><div class="motes"></div></div>
+</div>
+<script>
+  const q = new URLSearchParams(location.search);
+  document.body.dataset.theme = q.get('theme') || 'classic';
+  document.body.dataset.screen = q.get('screen') || 'game';
+</script>
+</body></html>

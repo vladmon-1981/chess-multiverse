@@ -39,7 +39,7 @@ final class TVOnline: ObservableObject {
     private var myName: String { Self.deviceName }
     private var nonce = 0
     private var hello: [String: Any]?
-    private var oppName = "Соперник"
+    private var oppName = L("Соперник")
     private var color: PieceColor = .white
     private var round = 0
     private var tc = 60
@@ -121,7 +121,7 @@ final class TVOnline: ObservableObject {
 
     func joinRoom() {
         let code = codeInput.uppercased().filter { !$0.isWhitespace }
-        guard code.count == 4 else { error = "Код — 4 символа"; return }
+        guard code.count == 4 else { error = L("Код — 4 символа"); return }
         connect(first: ["t": "join", "code": code, "name": myName, "id": Self.cid], phase: .joining)
     }
 
@@ -144,7 +144,7 @@ final class TVOnline: ObservableObject {
         guard phase == .playing, !gone else { return }
         rematchMe = true
         send(["t": "data", "msg": ["t": "rematch", "r": round]])
-        if rematchThem { startRematch() } else { rematchHint = "Ждём ответа соперника…" }
+        if rematchThem { startRematch() } else { rematchHint = L("Ждём ответа соперника…") }
     }
 
     var canRematch: Bool { phase == .playing && !gone }
@@ -167,7 +167,7 @@ final class TVOnline: ObservableObject {
         Task { [weak self] in
             try? await Task.sleep(nanoseconds: 9_000_000_000)
             guard let self, self.generation == gen, self.phase == .connecting else { return }
-            self.fail("Нет связи с сервером игры")
+            self.fail(L("Нет связи с сервером игры"))
         }
         // первое сообщение шлём сразу (URLSession ставит в очередь до открытия)
         send(first)
@@ -208,7 +208,7 @@ final class TVOnline: ObservableObject {
         }
         if let vm, vm.screen == .game, vm.mode == .online, vm.gameOver == nil {
             gone = true
-            vm.endOnline(winner: vm.humanColor, kind: .left, text: "Связь потеряна")
+            vm.endOnline(winner: vm.humanColor, kind: .left, text: L("Связь потеряна"))
         }
     }
 
@@ -225,7 +225,7 @@ final class TVOnline: ObservableObject {
                 switch result {
                 case .failure:
                     if self.phase == .lobby { self.players = []; self.close(); self.retryLobby2() }
-                    else if self.phase != .idle { self.fail("Соединение прервано") }
+                    else if self.phase != .idle { self.fail(L("Соединение прервано")) }
                 case .success(let msg):
                     if case .string(let s) = msg,
                        let d = s.data(using: .utf8),
@@ -252,11 +252,11 @@ final class TVOnline: ObservableObject {
             if let i = invited, !players.contains(where: { $0.id == i }) { invited = nil }
         case "invite":
             if phase == .lobby, let f = (m["from"] as? NSNumber)?.intValue {
-                incoming = (f, (m["name"] as? String) ?? "Игрок", (m["tc"] as? NSNumber)?.intValue ?? 60)
+                incoming = (f, (m["name"] as? String) ?? L("Игрок"), (m["tc"] as? NSNumber)?.intValue ?? 60)
             }
         case "declined":
             invited = nil
-            error = "\((m["name"] as? String) ?? "Игрок") отказался"
+            error = L("{name} отказался", ["name": (m["name"] as? String) ?? L("Игрок")])
         case "match":
             onMatch(opponent: m["opponent"] as? String)
         case "data":
@@ -267,13 +267,13 @@ final class TVOnline: ObservableObject {
             phase = .idle
         case "error":
             let text = (m["text"] as? String) ?? ""
-            fail(text == "gone" ? "Игрок уже вышел" : text == "no room" ? "Такой комнаты нет" : (text.isEmpty ? "Ошибка сервера" : text))
+            fail(text == "gone" ? L("Игрок уже вышел") : text == "no room" ? L("Такой комнаты нет") : (text.isEmpty ? L("Ошибка сервера") : text))
         default: break
         }
     }
 
     private func onMatch(opponent: String?) {
-        oppName = String((opponent ?? "Соперник").prefix(24))
+        oppName = String((opponent ?? L("Соперник")).prefix(24))
         nonce = Int.random(in: 0..<(1 << 31))
         hello = nil
         round = 0
@@ -326,14 +326,14 @@ final class TVOnline: ObservableObject {
                                promotion: m["promotion"] as? String,
                                ply: (m["ply"] as? NSNumber)?.intValue ?? -1)
             case "resign":
-                vm.endOnline(winner: vm.humanColor, kind: .resign, text: "Сдача")
+                vm.endOnline(winner: vm.humanColor, kind: .resign, text: L("Сдача"))
             case "timeout":
-                vm.endOnline(winner: vm.humanColor, kind: .timeout, text: "У соперника вышло время")
+                vm.endOnline(winner: vm.humanColor, kind: .timeout, text: L("У соперника вышло время"))
             case "flag":
-                vm.endOnline(winner: vm.humanColor.other, kind: .timeout, text: "Время вышло")
+                vm.endOnline(winner: vm.humanColor.other, kind: .timeout, text: L("Время вышло"))
             case "rematch":
                 rematchThem = true
-                if rematchMe { startRematch() } else { rematchHint = "\(oppName) предлагает реванш" }
+                if rematchMe { startRematch() } else { rematchHint = L("{name} предлагает реванш", ["name": oppName]) }
             default: break
             }
         }
@@ -343,9 +343,9 @@ final class TVOnline: ObservableObject {
         guard phase == .playing, let vm else { return }
         gone = true
         if vm.screen == .game, vm.gameOver == nil {
-            vm.endOnline(winner: vm.humanColor, kind: .left, text: "Соперник вышел")
+            vm.endOnline(winner: vm.humanColor, kind: .left, text: L("Соперник вышел"))
         } else {
-            rematchHint = "\(oppName) вышел из игры"
+            rematchHint = L("{name} вышел из игры", ["name": oppName])
         }
     }
 
@@ -368,7 +368,7 @@ struct TVOnlineView: View {
 
     var body: some View {
         VStack(spacing: 36) {
-            Text("По сети").font(.system(size: 64, weight: .heavy))
+            Text(L("По сети")).font(.system(size: 64, weight: .heavy))
             if let e = online.error {
                 Text(e).font(.title3).foregroundStyle(.red)
             }
@@ -387,57 +387,57 @@ struct TVOnlineView: View {
     @ViewBuilder private var content: some View {
         switch online.phase {
         case .idle, .lobby:
-            Text("Время на ход").font(.title3).foregroundStyle(.secondary)
+            Text(L("Время на ход")).font(.title3).foregroundStyle(.secondary)
             HStack(spacing: 24) {
                 ForEach([30, 60, 120, 300], id: \.self) { s in
-                    Button((online.moveTime == s ? "✓ " : "") + (s < 60 ? "\(s) с" : "\(s / 60) мин")) { online.moveTime = s }
+                    Button((online.moveTime == s ? "✓ " : "") + (s < 60 ? L("{n} с", ["n": "\(s)"]) : L("{n} мин", ["n": "\(s / 60)"]))) { online.moveTime = s }
                 }
             }
             if let inc = online.incoming {
                 HStack(spacing: 24) {
-                    Text("\(inc.name) зовёт играть (\(inc.tc) с)").foregroundStyle(.yellow)
-                    Button("Принять") { online.answer(true) }
-                    Button("Отклонить") { online.answer(false) }
+                    Text(L("{name} зовёт играть ({n} с)", ["name": inc.name, "n": "\(inc.tc)"])).foregroundStyle(.yellow)
+                    Button(L("Принять")) { online.answer(true) }
+                    Button(L("Отклонить")) { online.answer(false) }
                 }
             }
-            Text("Игроки в сети").font(.title3).foregroundStyle(.secondary)
+            Text(L("Игроки в сети")).font(.title3).foregroundStyle(.secondary)
             if online.players.isEmpty {
-                Text("Пока никого — попроси друга открыть «По сети» на телефоне или Apple TV").font(.callout).foregroundStyle(.secondary)
+                Text(L("Пока никого — попроси друга открыть «По сети» на телефоне или Apple TV")).font(.callout).foregroundStyle(.secondary)
             } else {
                 HStack(spacing: 24) {
                     ForEach(online.players, id: \.id) { pl in
-                        Button(online.invited == pl.id ? "\(pl.name) — ждём…" : "⚔ \(pl.name)") { online.invite(pl.id) }
+                        Button(online.invited == pl.id ? L("{name} — ждём…", ["name": pl.name]) : "⚔ \(pl.name)") { online.invite(pl.id) }
                             .disabled(online.invited == pl.id)
                     }
                 }
             }
             HStack(spacing: 24) {
-                Button("Случайный соперник") { online.quickFind() }
-                Button("Создать комнату") { online.createRoom() }
+                Button(L("Случайный соперник")) { online.quickFind() }
+                Button(L("Создать комнату")) { online.createRoom() }
             }
             HStack(spacing: 24) {
-                TextField("Код друга", text: $online.codeInput)
+                TextField(L("Код друга"), text: $online.codeInput)
                     .frame(width: 360)
                     .textInputAutocapitalization(.characters)
-                Button("Войти по коду") { online.joinRoom() }
+                Button(L("Войти по коду")) { online.joinRoom() }
             }
-            Button("Назад") { online.cancel(); online.lobbyVisible = false }
+            Button(L("Назад")) { online.cancel(); online.lobbyVisible = false }
         case .connecting:
-            ProgressView("Подключаемся…")
-            Button("Отмена") { online.cancel(); online.enterLobby() }
+            ProgressView(L("Подключаемся…"))
+            Button(L("Отмена")) { online.cancel(); online.enterLobby() }
         case .searching:
-            ProgressView("Ищем соперника (\(online.moveTime < 60 ? "\(online.moveTime) с" : "\(online.moveTime / 60) мин") на ход)…")
-            Button("Отмена") { online.cancel(); online.enterLobby() }
+            ProgressView(L("Ищем соперника ({t} на ход)…", ["t": online.moveTime < 60 ? L("{n} с", ["n": "\(online.moveTime)"]) : L("{n} мин", ["n": "\(online.moveTime / 60)"])]))
+            Button(L("Отмена")) { online.cancel(); online.enterLobby() }
         case .room(let code):
-            Text("Код комнаты").font(.title3).foregroundStyle(.secondary)
+            Text(L("Код комнаты")).font(.title3).foregroundStyle(.secondary)
             Text(code).font(.system(size: 120, weight: .heavy, design: .monospaced))
-            Text("Назови код другу — пусть войдёт с телефона или другого Apple TV").foregroundStyle(.secondary)
-            Button("Отмена") { online.cancel(); online.enterLobby() }
+            Text(L("Назови код другу — пусть войдёт с телефона или другого Apple TV")).foregroundStyle(.secondary)
+            Button(L("Отмена")) { online.cancel(); online.enterLobby() }
         case .joining:
-            ProgressView("Входим в комнату…")
-            Button("Отмена") { online.cancel(); online.enterLobby() }
+            ProgressView(L("Входим в комнату…"))
+            Button(L("Отмена")) { online.cancel(); online.enterLobby() }
         case .playing:
-            ProgressView("Соперник найден, начинаем…")
+            ProgressView(L("Соперник найден, начинаем…"))
         }
     }
 }

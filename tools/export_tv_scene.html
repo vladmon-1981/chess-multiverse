@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<!--
+  Выгрузка 3D-сцены веб-версии для Apple TV (в tvOS нет WebKit/WebGL — SceneKit грузит ту же геометрию).
+  Запуск: python3 tools/tv_scene_server.py  →  открыть http://localhost:8010/tools/export_tv_scene.html
+  Результат: ios/ChessMultiverse3D/tvOS/Resources/webscene/<тема>.scene (deflate: [u32 длина JSON][JSON][буферы]) (фигуры 2×6, доска, декор, свет).
+  Перевыгружать после любой правки js/three/*.js.
+-->
+<html lang="ru">
+<head><meta charset="UTF-8"><title>Экспорт сцены для tvOS</title></head>
+<body>
+<pre id="log">Экспорт…</pre>
+<script src="../js/vendor/three.min.js"></script>
+<script src="../js/three/common.js"></script>
+<script src="../js/three/classic.js"></script>
+<script src="../js/three/cars.js"></script>
+<script src="../js/three/hospital.js"></script>
+<script src="../js/three/hockey.js"></script>
+<script src="../js/three/magic.js"></script>
+<script src="../js/three/boards.js"></script>
+<script src="../js/three/board3d.js"></script>
+<script>
+(async function () {
+    'use strict';
+    const T = THREE, CM = window.CM;
+    const log = (s) => { document.getElementById('log').textContent += '\n' + s; };
+
+    // Двоичный блок: все буферы и картинки подряд (выравнивание 4 байта); в JSON — [смещение, длина]
+    function makeBlob() {
+        const parts = []; let size = 0;
+        return {
+            add(u8) {
+                const off = size;
+                parts.push(u8); size += u8.byteLength;
+                const pad = (4 - (size % 4)) % 4;
+                if (pad) { parts.push(new Uint8Array(pad)); size += pad; }
+                return [off, u8.byteLength];
+            },
+            parts, get size() { return size; }
+        };
+    }
+    const bytes = (arr) => new Uint8Array(arr.buffer, arr.byteOffset, arr.byteLength);
+    const rgb = (c) => { const h = c.getHex(); return [((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255]; };
+
+    function makeExporter() {
+        const out = { textures: [], materials: [], geometries: [] };
+        const blob = makeBlob();
+        const texIdx = new Map(), matIdx = new Map(), geoIdx = new Map();
+
+        function texture(t) {
+            if (!t) return undefined;
+            if (texIdx.has(t.uuid)) return texIdx.get(t.uuid);
+            const img = t.image;
+            const c = document.createElement('canvas');
+            c.width = img.width; c.height = img.height;
+            c.getContext('2d').drawImage(img, 0, 0);
+            // Непрозрачные большие текстуры — JPEG (поле доски 2048² весит в 5–8 раз меньше)
+            const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+            let opaque = true;
+            for (let i = 3; i < d.length; i += 4 * 97) if (d[i] < 255) { opaque = false; break; }
+            const url = opaque && c.width >= 512 ? c.toDataURL('image/jpeg', 0.9) : c.toDataURL('image/png');
+            const bin = atob(url.slice(url.indexOf(',') + 1));
+            const u8 = new Uint8Array(bin.length);
+            for (let k = 0; k < bin.length; k++) u8[k] = bin.charCodeAt(k);
+            const i = out.textures.length;
+            out.textures.push({
+                data: blob.add(u8),
+                repeat: t.wrapS === T.RepeatWrapping ? [t.repeat.x, t.repeat.y] : undefined,
+                linear: t.colorSpace !== T.SRGBColorSpace || undefined
+            });
+            texIdx.set(t.uuid, i);
+            return i;
+        }
+
+        function material(m) {
+            if (matIdx.has(m.uuid)) return matIdx.get(m.uuid);
+            const o = {
+                type: m.isMeshBasicMaterial ? 'basic' : m.isMeshPhysicalMaterial ? 'physical' : 'standard',
+                color: m.color ? rgb(m.color) : [1, 1, 1],
+                map: texture(m.map)
+            };
+            if (!m.isMeshBasicMaterial) {
+                o.roughness = m.roughness; o.metalness = m.metalness;
+                if (m.emissive && m.emissive.getHex() && m.emissiveIntensity > 0) { o.emissive = rgb(m.emissive); o.emissiveIntensity = m.emissiveIntensity; }
+                if (m.emissiveMap) o.emissiveMap = texture(m.emissiveMap);
+                if (m.flatShading) o.flat = true;
+            }
+            if (m.isMeshPhysicalMaterial) { o.clearcoat = m.clearcoat; o.clearcoatRoughness = m.clearcoatRoughness; if (m.sheen) o.sheen = m.sheen; }
+            if (m.transparent || m.opacity < 1) { o.opacity = m.opacity; o.transparent = true; }
+            if (m.side === T.DoubleSide) o.double = true;
+            if (m.side === T.BackSide) o.back = true;
+            if (m.vertexColors) o.vertexColors = true;
+            if (m.depthWrite === false) o.noDepthWrite = true;
+            if (m.depthTest === false) o.noDepthTest = true;
+            if (m.blending === T.AdditiveBlending) o.additive = true;
+            if (m.alphaTest) o.alphaTest = m.alphaTest;
+            const i = out.materials.length;
+            out.materials.push(o);
+            matIdx.set(m.uuid, i);
+            return i;
+        }
+
+        function geometry(g) {
+            if (geoIdx.has(g.uuid)) return geoIdx.get(g.uuid);
+            if (!g.attributes.normal) g.computeVertexNormals();
+            const a = g.attributes;
+            const get = (attr, i, n) => { const r = []; for (let k = 0; k < n; k++) r.push(attr.getComponent(i, k)); return r; };
+            // Сварка одинаковых вершин: в вебе фигуры собраны без индексов, вершин в 3–6 раз больше нужного
+            const map = new Map();
+            const P = [], N = [], U = [], C = [];
+            const src = g.index ? g.index.array : null;
+            const count = src ? src.length : a.position.count;
+            const index = new Uint32Array(count);
+            for (let t = 0; t < count; t++) {
+                const v = src ? src[t] : t;
+                const p = get(a.position, v, 3), n = get(a.normal, v, 3);
+                const u = a.uv ? get(a.uv, v, 2) : null, c = a.color ? get(a.color, v, 3) : null;
+                const key = p.map((x) => Math.round(x * 1e5)).join(',') + '|' + n.map((x) => Math.round(x * 1e3)).join(',') +
+                    (u ? '|' + u.map((x) => Math.round(x * 1e5)).join(',') : '') + (c ? '|' + c.map((x) => Math.round(x * 1e3)).join(',') : '');
+                let id = map.get(key);
+                if (id === undefined) {
+                    id = P.length / 3; map.set(key, id);
+                    P.push(...p); N.push(...n); if (u) U.push(...u); if (c) C.push(...c);
+                }
+                index[t] = id;
+            }
+            const nv = P.length / 3;
+            const o = {
+                n: nv,
+                pos: blob.add(bytes(new Float32Array(P))),
+                nrm: blob.add(bytes(new Float32Array(N))),
+                uv: U.length ? blob.add(bytes(new Float32Array(U))) : undefined,
+                col: C.length ? blob.add(bytes(new Float32Array(C))) : undefined,
+                idx: blob.add(bytes(nv < 65536 ? Uint16Array.from(index) : index)),
+                i16: nv < 65536 || undefined,
+                groups: g.groups.length ? g.groups.map((gr) => [gr.start, gr.count, gr.materialIndex || 0]) : undefined
+            };
+            const i = out.geometries.length;
+            out.geometries.push(o);
+            geoIdx.set(g.uuid, i);
+            return i;
+        }
+
+        function node(obj) {
+            if (obj.isLight || obj.isCamera || obj.isPoints || obj.isLine || obj.isSprite) return null;
+            if (obj.material && obj.material.isShadowMaterial) return null;
+            const o = { name: obj.name || undefined };
+            if (obj.position.lengthSq()) o.p = obj.position.toArray();
+            if (obj.quaternion.x || obj.quaternion.y || obj.quaternion.z) o.q = obj.quaternion.toArray();
+            if (obj.scale.x !== 1 || obj.scale.y !== 1 || obj.scale.z !== 1) o.s = obj.scale.toArray();
+            if (obj.visible === false) o.hidden = true;
+            if (obj.renderOrder) o.order = obj.renderOrder;
+            if (obj.isMesh) {
+                o.g = geometry(obj.geometry);
+                o.m = Array.isArray(obj.material) ? obj.material.map(material) : [material(obj.material)];
+                if (obj.castShadow) o.cast = true;
+            }
+            const kids = obj.children.map(node).filter(Boolean);
+            if (kids.length) o.c = kids;
+            return o;
+        }
+        return { out, node, blob };
+    }
+
+    // Файл: [длина JSON, u32 LE][JSON][двоичный блок]; сервер сжимает его deflate
+    async function save(path, data, blob) {
+        const json = new TextEncoder().encode(JSON.stringify(data));
+        const pad = (4 - ((4 + json.length) % 4)) % 4;
+        const head = new Uint8Array(4); new DataView(head.buffer).setUint32(0, json.length + pad, true);
+        const body = new Blob([head, json, new Uint8Array(pad).fill(32), ...blob.parts]);
+        const r = await fetch('/save?path=' + encodeURIComponent(path), { method: 'POST', body });
+        if (!r.ok) throw new Error('save ' + path + ': ' + r.status);
+    }
+
+    const TYPES = ['p', 'n', 'b', 'r', 'q', 'k'];
+    for (const theme of (new URLSearchParams(location.search).get('only') || 'classic,cars,hospital,hockey,magic').split(',')) {
+        const ex = makeExporter();
+        const pieces = {};
+        for (const color of ['w', 'b']) for (const type of TYPES) {
+            const tpl = CM.getTemplate(theme, color, type);
+            tpl.updateMatrixWorld(true);
+            pieces[color + type] = { node: ex.node(tpl), height: tpl.userData.height || 1, radius: tpl.userData.radius || 0.4 };
+        }
+        // Доска — тем же кодом, что в игре (Board3D.buildBoard), на пустой группе
+        const fake = { boardGroup: new T.Group(), lowPower: false, quality: 'auto', requestRender() {} };
+        CM.Board3D.prototype.buildBoard.call(fake, CM.Boards[theme]);
+        const board = ex.node(fake.boardGroup);
+        const spec = CM.Themes3D[theme];
+        // Сова «Магов»: крылья — узлы wingL / wingR (машут в tvOS так же, как в flyOwl)
+        let owl;
+        if (spec.makeOwl) { const o = spec.makeOwl(); o.updateMatrixWorld(true); owl = ex.node(o); }
+        const data = Object.assign(ex.out, {
+            version: 1, theme, pieces, board, owl,
+            light: CM.Boards[theme].light,
+            camera: { elevation: spec.elevation || 54, fitHeight: spec.fitHeight || 1.2, motion: spec.motion || 'glide' }
+        });
+        await save('ios/ChessMultiverse3D/tvOS/Resources/webscene/' + theme + '.scene', data, ex.blob);
+        log(theme + ': ' + data.geometries.length + ' геометрий, ' + data.materials.length + ' материалов, ' + data.textures.length + ' текстур');
+    }
+    log('ГОТОВО');
+    document.title = 'DONE';
+})().catch((e) => { document.getElementById('log').textContent += '\nОШИБКА ' + e.stack; document.title = 'ERROR'; });
+</script>
+</body>
+</html>

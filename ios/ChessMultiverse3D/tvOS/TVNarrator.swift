@@ -33,14 +33,23 @@ final class TVNarrator {
         let voice: Voice
     }
 
-    private let themes: [String: ThemeData]
+    /// Реплики по языку: themes.json (ru) и themes_en.json (en), загружаются по первому требованию.
+    private var byLang: [String: [String: ThemeData]] = [:]
     private let sound: SoundEngine
 
-    init?(sound: SoundEngine) {
-        guard let url = Bundle.main.url(forResource: "themes", withExtension: "json"),
+    private var themes: [String: ThemeData] {
+        let lang = Lang.current
+        if let t = byLang[lang] { return t }
+        let file = lang == "en" ? "themes_en" : "themes"
+        guard let url = Bundle.main.url(forResource: file, withExtension: "json"),
               let data = try? Data(contentsOf: url),
-              let dict = try? JSONDecoder().decode([String: ThemeData].self, from: data) else { return nil }
-        themes = dict
+              let dict = try? JSONDecoder().decode([String: ThemeData].self, from: data) else { return [:] }
+        byLang[lang] = dict
+        return dict
+    }
+
+    init?(sound: SoundEngine) {
+        guard Bundle.main.url(forResource: "themes", withExtension: "json") != nil else { return nil }
         self.sound = sound
     }
 

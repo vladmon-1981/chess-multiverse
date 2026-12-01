@@ -86,6 +86,20 @@ body[data-theme="hockey"] {
     --glow: rgba(58, 168, 255, 0.45);
 }
 
+body[data-theme="magic"] {
+    --font-display: 'Cinzel', 'Playfair Display', Georgia, serif;
+    --panel: rgba(24, 14, 36, 0.74);
+    --panel-strong: rgba(30, 18, 44, 0.93);
+    --panel-border: rgba(232, 190, 100, 0.24);
+    --accent: #e8b955;
+    --accent-2: #a465ff;
+    --accent-3: #7ef3ff;
+    --accent-ink: #2a1806;
+    --text-dim: #ecdcc0;
+    --text-faint: #a8937a;
+    --glow: rgba(232, 185, 85, 0.45);
+}
+
 /* Меню и экраны настройки — нейтральная «космическая» палитра, какая бы вселенная ни была выбрана */
 body[data-screen="menu"], body[data-screen="pve"], body[data-screen="pvp"] {
     --font-display: var(--font-logo);
@@ -135,7 +149,8 @@ body[data-screen="pvp"] .bg-cosmos { opacity: 1; }
 body[data-screen="game"][data-theme="classic"] .bg-classic,
 body[data-screen="game"][data-theme="cars"] .bg-cars,
 body[data-screen="game"][data-theme="hospital"] .bg-hospital,
-body[data-screen="game"][data-theme="hockey"] .bg-hockey { opacity: 1; }
+body[data-screen="game"][data-theme="hockey"] .bg-hockey,
+body[data-screen="game"][data-theme="magic"] .bg-magic { opacity: 1; }
 
 .bg-cosmos {
     background:
@@ -321,7 +336,43 @@ body[data-screen="menu"] .brand { pointer-events: none; }
 .screen-title { font-size: clamp(22px, 5vw, 32px); margin-top: 18px; }
 
 /* Карточки вселенных */
-.universe-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+.universe-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
+/* Зал магов: ночь за стрельчатыми окнами, свечи по краям, в воздухе — парящие искры */
+.bg-magic {
+    background:
+        radial-gradient(30% 40% at 50% 30%, rgba(120, 140, 255, 0.22), transparent 70%),
+        radial-gradient(60% 40% at 50% 110%, rgba(160, 90, 255, 0.3), transparent 70%),
+        linear-gradient(180deg, #0c0818 0%, #1a1030 45%, #120b1f 100%);
+}
+.bg-magic .windows {
+    position: absolute; left: 50%; top: 4%; width: min(70vw, 760px); height: 62%; transform: translateX(-50%);
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 300' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%233c4fa8'/%3E%3Cstop offset='.6' stop-color='%236a4cb0'/%3E%3Cstop offset='1' stop-color='%23c58bd8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg fill='url(%23g)' stroke='%23100a1c' stroke-width='5'%3E%3Cpath d='M60 300V120Q60 40 110 10Q160 40 160 120V300z'/%3E%3Cpath d='M240 300V120Q240 40 290 10Q340 40 340 120V300z'/%3E%3C/g%3E%3Cg stroke='%23100a1c' stroke-width='3' fill='none'%3E%3Cpath d='M110 20V300M60 150H160M60 220H160M290 20V300M240 150H340M240 220H340'/%3E%3Ccircle cx='110' cy='95' r='22'/%3E%3Ccircle cx='290' cy='95' r='22'/%3E%3C/g%3E%3Cg fill='%23fff' fill-opacity='.8'%3E%3Ccircle cx='80' cy='135' r='1.6'/%3E%3Ccircle cx='140' cy='180' r='1.2'/%3E%3Ccircle cx='265' cy='170' r='1.4'/%3E%3Ccircle cx='320' cy='130' r='1.2'/%3E%3Ccircle cx='125' cy='60' r='1.1'/%3E%3C/g%3E%3C/svg%3E") center top / 100% 100% no-repeat;
+    opacity: 0.55;
+    -webkit-mask: linear-gradient(180deg, #000 55%, transparent);
+    mask: linear-gradient(180deg, #000 55%, transparent);
+}
+.bg-magic .candles {
+    position: absolute; inset: 0;
+    background:
+        radial-gradient(9vmin 12vmin at 6% 62%, rgba(255, 196, 110, 0.32), transparent 70%),
+        radial-gradient(9vmin 12vmin at 94% 58%, rgba(255, 196, 110, 0.32), transparent 70%),
+        radial-gradient(7vmin 10vmin at 14% 30%, rgba(255, 196, 110, 0.22), transparent 70%),
+        radial-gradient(7vmin 10vmin at 86% 26%, rgba(255, 196, 110, 0.22), transparent 70%);
+    animation: candle 3.2s ease-in-out infinite alternate;
+}
+@keyframes candle { 0% { opacity: 0.75; } 40% { opacity: 1; } 55% { opacity: 0.85; } 100% { opacity: 0.95; } }
+.bg-magic .motes {
+    position: absolute; inset: -20% 0 0 0;
+    background-image:
+        radial-gradient(2px 2px at 30px 60px, rgba(255, 220, 140, 0.9), transparent),
+        radial-gradient(1.5px 1.5px at 150px 20px, rgba(200, 170, 255, 0.9), transparent),
+        radial-gradient(2px 2px at 230px 140px, rgba(255, 230, 170, 0.8), transparent),
+        radial-gradient(1.5px 1.5px at 90px 200px, rgba(170, 240, 255, 0.8), transparent);
+    background-size: 280px 260px;
+    animation: motes 40s linear infinite;
+}
+@keyframes motes { to { transform: translate3d(0, -260px, 0); } }
+
 .universe-card {
     position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px;
     padding: 14px 12px 16px; border-radius: var(--radius);
@@ -343,6 +394,12 @@ body[data-screen="menu"] .brand { pointer-events: none; }
         radial-gradient(90% 60% at 50% 100%, #cfe9ff, #5f9fd6 45%, transparent 75%),
         linear-gradient(180deg, #0b1f3d 0%, #173a6a 100%);
 }
+.universe-card[data-theme="magic"]::before {
+    background:
+        radial-gradient(60% 45% at 50% 22%, rgba(140, 150, 255, 0.45), transparent 70%),
+        radial-gradient(90% 60% at 50% 100%, rgba(232, 185, 85, 0.35), transparent 70%),
+        linear-gradient(180deg, #1b1236 0%, #3a1f5c 55%, #160c24 100%);
+}
 .universe-card:hover { transform: translateY(-6px) rotate(-0.6deg); }
 .universe-card:hover::before { transform: scale(1.06); }
 .universe-card[aria-checked="true"] {
@@ -356,7 +413,7 @@ body[data-screen="menu"] .brand { pointer-events: none; }
     animation: pop 0.35s var(--ease-pop);
 }
 .uc-scene { position: relative; width: 100%; height: 150px; display: flex; align-items: flex-end; justify-content: center; gap: 0; }
-.uc-piece { width: 118px; height: 118px; object-fit: contain; filter: drop-shadow(0 10px 12px rgba(0, 0, 0, 0.45)); transition: transform 0.4s var(--ease-pop); }
+.uc-piece { width: 104px; height: 104px; object-fit: contain; filter: drop-shadow(0 10px 12px rgba(0, 0, 0, 0.45)); transition: transform 0.4s var(--ease-pop); }
 .uc-piece[src=""], .uc-piece:not([src]) { visibility: hidden; }
 .uc-white { transform: translateX(14px) rotate(-4deg); z-index: 1; }
 .uc-black { transform: translateX(-14px) rotate(4deg) scale(0.92); }
@@ -366,6 +423,7 @@ body[data-screen="menu"] .brand { pointer-events: none; }
 .universe-card[data-theme="classic"] .uc-name { font-family: 'Playfair Display', Georgia, serif; color: #f7dfa6; }
 .universe-card[data-theme="cars"] .uc-name { font-family: 'Russo One', sans-serif; color: #ffe14d; letter-spacing: 0.03em; }
 .universe-card[data-theme="hospital"] .uc-name { font-family: 'Comfortaa', sans-serif; color: #b6fff4; }
+.universe-card[data-theme="magic"] .uc-name { font-family: 'Cinzel', 'Playfair Display', Georgia, serif; color: #f3d48a; letter-spacing: 0.01em; font-size: 17px; white-space: nowrap; text-shadow: 0 0 14px rgba(170, 120, 255, 0.7), 0 2px 8px rgba(0, 0, 0, 0.6); }
 .universe-card[data-theme="hockey"] .uc-name { font-family: 'Oswald', 'Russo One', sans-serif; font-weight: 700; color: #ffffff; letter-spacing: 0.06em; text-transform: uppercase; }
 .uc-tag { font-size: 13px; color: rgba(255, 255, 255, 0.82); font-weight: 700; }
 
@@ -909,6 +967,15 @@ body.is-gloom .board-stage { filter: saturate(0.45) brightness(0.8); transition:
     #menuScreen .universe-card[aria-checked="true"]::after { top: 6px; right: 6px; width: 22px; height: 22px; font-size: 13px; }
     #menuScreen .uc-scene { width: 100%; height: 76px; }
     #menuScreen .uc-piece { width: 64px; height: 64px; }
+    /* Пятая вселенная — во всю ширину, низкой полосой: меню по-прежнему помещается в экран */
+    #menuScreen .universe-card:nth-child(5) {
+        grid-column: 1 / -1; display: grid; grid-template-columns: 120px auto; justify-content: center; align-content: center;
+        column-gap: 10px; row-gap: 0; padding: 4px 10px; text-align: left;
+    }
+    #menuScreen .universe-card:nth-child(5) .uc-scene { grid-row: 1 / span 2; width: 120px; height: 62px; }
+    #menuScreen .universe-card:nth-child(5) .uc-name { align-self: end; }
+    #menuScreen .universe-card:nth-child(5) .uc-tag { align-self: start; }
+    #menuScreen .universe-card:nth-child(5) .uc-piece { width: 58px; height: 58px; }
     #menuScreen .uc-name { align-self: center; font-size: 16px; }
     #menuScreen .uc-tag { align-self: center; font-size: 10.5px; line-height: 1.2; }
     #menuScreen .name-field { margin-top: 12px; }

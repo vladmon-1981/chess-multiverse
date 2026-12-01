@@ -257,6 +257,18 @@
                 this.sound.say(tr('Диктор на месте!'), { rate: 1.05 });
             }));
 
+            $$('#langPick button').forEach((b) => b.addEventListener('click', async () => {
+                const lang = b.dataset.lang;
+                if (lang === I18N.lang) return;
+                if (this.game && this.game.history().length && !this.over &&
+                    !(await this.confirm(tr('Сменить язык? Текущая партия будет потеряна.')))) return;
+                store.set('chess-lang', lang);
+                // ?lang= в адресе сильнее сохранённого выбора, поэтому перезагрузка без него
+                const url = new URL(location.href);
+                url.search = '';
+                location.replace(url.toString());
+            }));
+
             // Модальные окна
             $('#promoCancel').addEventListener('click', () => this.closePromotion(null));
             $('#confirmYes').addEventListener('click', () => this.closeConfirm(true));
@@ -315,6 +327,7 @@
             const vi = this.sound.voice.info;
             $('#voiceHint').hidden = this.sound.voice.neural || !(vi && vi.quality < 2);
             $('#voiceKindRow').hidden = !this.sound.voice.hasClips();
+            $$('#langPick button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.lang === I18N.lang)));
             $$('#voiceKind button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.kind === this.sound.voice.kind)));
             $('#setVoice').disabled = !this.sound.voice.available;
             $$('#moveTime button').forEach((b) => {
@@ -433,6 +446,8 @@
                     this.view = new CM.Board3D(host, handlers, { quality });
                     this.view.preset = this.cameraPreset;
                     this.view.setOptions({ captureFx: this.captureFx });
+                    // Фоновые события сцены (пролёт совы) — со звуком текущей вселенной
+                    this.view.onAmbient = (name) => this.sound.play(name);
                 } catch (e) {
                     console.warn('3D недоступно', e);
                     this.view = null;

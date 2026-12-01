@@ -1,7 +1,8 @@
 /*
  * Язык интерфейса: русский (исходный текст в коде) и английский (словарь в js/i18n-en.js).
  * Язык берётся из системы: navigator.language (в приложении WKWebView отдаёт язык iOS).
- * ru, be, kk → русский, всё остальное → английский. Для отладки: index.html?lang=en или ?lang=ru.
+ * ru, be, kk → русский, всё остальное → английский. Выбор в настройках («Язык») хранится в
+ * localStorage 'chess-lang' и сильнее системного. Для отладки: index.html?lang=en или ?lang=ru.
  *
  * tr('Русский текст {имя}', { имя: значение }) — перевод по самому русскому тексту.
  * Статические надписи в index.html переводит applyDom() по тексту узла и атрибутам
@@ -12,6 +13,7 @@
 
     let forced = null;
     try { forced = new URLSearchParams(location.search).get('lang'); } catch (e) { /* file:// без query */ }
+    if (!forced) try { forced = localStorage.getItem('chess-lang'); } catch (e) { /* приватный режим */ }
     const nav = forced || (navigator.languages && navigator.languages[0]) || navigator.language || 'en';
     const lang = /^(ru|be|kk)/i.test(nav) ? 'ru' : 'en';
 

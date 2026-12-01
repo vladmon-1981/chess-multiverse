@@ -13,6 +13,11 @@
         hockey: {
             colors: ['#1f4fa3', '#ffffff', '#d7262e', '#16161b', '#9fd8ff'], shapes: ['puck', 'star', 'rect', 'rect'],
             sides: { w: ['#1f4fa3', '#ffffff', '#d7262e', '#9fd8ff'], b: ['#d4202c', '#ffffff', '#16161b', '#ff8a8a'] }
+        },
+        // Магия: звёзды и искры — золото Рассвета или фиолетовый огонь Полуночи
+        magic: {
+            colors: ['#ffd36b', '#fff3c4', '#a465ff', '#e4d0ff', '#7ef3ff'], shapes: ['star', 'star', 'circle'],
+            sides: { w: ['#ffd36b', '#fff3c4', '#ffffff', '#e0a93a'], b: ['#a465ff', '#e4d0ff', '#7ef3ff', '#5b2bb0'] }
         }
     };
 
