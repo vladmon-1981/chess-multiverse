@@ -27,7 +27,7 @@ struct TVGameView: View {
     @State private var toast: String?
     @FocusState private var focus: Field?
 
-    enum Field: Hashable { case board, tile(Int) }
+    enum Field: Hashable { case board }
     enum ConfirmKind { case newGame, menu, resign, leaveOnline }
 
     private var palette: TVStyle.Palette { TVStyle.palette(vm.theme) }
@@ -117,7 +117,7 @@ struct TVGameView: View {
             }
             .padding(.horizontal, 60).padding(.top, 36)
             Spacer()
-            tiles.padding(.bottom, 34)
+            controlsHint.padding(.bottom, 34)
         }
     }
 
@@ -143,48 +143,28 @@ struct TVGameView: View {
         .shadow(color: .black.opacity(0.35), radius: 20, y: 8)
     }
 
-    // MARK: Плитки кнопок (.controls веба)
+    // MARK: Подсказка вместо плиток кнопок
+    // Плиток под доской больше нет (01.12.2026): свайп вниз уводил на них фокус вместо хода курсора.
+    // Все действия — в меню паузы (⏯), стрелки и свайпы двигают только курсор по доске.
 
-    private struct Tile { let icon: String; let title: String; var danger = false; var active = false; var enabled = true; let action: () -> Void }
-
-    private var tileItems: [Tile] {
-        [
-            Tile(icon: "arrow.uturn.backward", title: L("Отменить"), enabled: vm.canUndo() && !isOnline) { vm.undo() },
-            Tile(icon: "arrow.up.arrow.down", title: L("Развернуть")) { vm.flipBoard() },
-            Tile(icon: "camera.viewfinder", title: vm.settings.cameraPreset == .normal ? L("Ракурс") : vm.settings.cameraPreset == .top ? L("Сверху") : L("Кино-ракурс")) {
-                vm.cycleCamera(); showToast(vm.settings.cameraPreset.label)
-            },
-            Tile(icon: "plus.magnifyingglass", title: L("Ближе")) { camera.zoom(0.8) },
-            Tile(icon: "minus.magnifyingglass", title: L("Дальше")) { camera.zoom(1.25) },
-            Tile(icon: "video.fill", title: L("Камера"), active: camMode) { setCamMode(!camMode) },
-            Tile(icon: "arrow.clockwise", title: L("Заново"), enabled: !isOnline) { confirm = .newGame },
-            Tile(icon: "flag.fill", title: L("Сдаться"), danger: true, enabled: vm.gameOver == nil) { confirm = .resign },
-            Tile(icon: "gearshape.fill", title: L("Настройки")) { showSettings = true },
-            Tile(icon: "house.fill", title: L("Меню")) { toMenu() },
-        ] + (reviewing ? [Tile(icon: "trophy.fill", title: L("Итог"), active: true) { reviewing = false }] : [])
+    private var controlsHint: some View {
+        HStack(spacing: 34) {
+            hintItem("arrow.up.and.down.and.arrow.left.and.right", L("Выбор клетки"))
+            hintItem("hand.tap.fill", L("Нажми — взять или поставить фигуру"))
+            hintItem("playpause.fill", L("Меню и кнопки"))
+            if reviewing { hintItem("trophy.fill", L("Назад — к итогу")) }
+        }
+        .padding(.horizontal, 30).padding(.vertical, 14)
+        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(palette.panel))
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(palette.border, lineWidth: 2))
+        .opacity(camMode ? 0 : 1)
     }
 
-    private var tiles: some View {
-        let items = tileItems
-        return HStack(spacing: 10) {
-            ForEach(0..<items.count, id: \.self) { i in
-                Button(action: items[i].action) {
-                    VStack(spacing: 6) {
-                        Image(systemName: items[i].icon).font(.system(size: 30, weight: .bold))
-                        Text(items[i].title).font(TVFont.ui(19, 900)).lineLimit(1).minimumScaleFactor(0.8)
-                    }
-                    .frame(width: 112)
-                }
-                .buttonStyle(TVTileStyle(palette: palette, danger: items[i].danger, active: items[i].active))
-                .focused($focus, equals: .tile(i))
-                .disabled(!items[i].enabled)
-            }
+    private func hintItem(_ icon: String, _ text: String) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon).font(.system(size: 24, weight: .bold)).foregroundStyle(palette.accent)
+            Text(text).font(TVFont.ui(22, 800)).foregroundStyle(palette.textDim).lineLimit(1)
         }
-        .padding(.horizontal, 18).padding(.vertical, 12)
-        .background(RoundedRectangle(cornerRadius: 28, style: .continuous).fill(palette.panel))
-        .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).strokeBorder(palette.border, lineWidth: 2))
-        .focusSection()
-        .onMoveCommand { if $0 == .up { focus = .board } }
     }
 
     // MARK: Управление
@@ -219,8 +199,6 @@ struct TVGameView: View {
         case .right: file += flip ? -1 : 1
         @unknown default: break
         }
-        // Вниз с ближней линии доски — на плитки
-        if d == .down, row < 0 || row > 7 { focus = .tile(1); return }
         cursor = Square(index0x88: min(7, max(0, row)) * 16 + min(7, max(0, file)))
     }
 
@@ -323,6 +301,7 @@ struct TVGameView: View {
                 HStack(spacing: 18) {
                     item("gearshape.fill", L("Настройки")) { showSettings = true }
                     item("house.fill", L("В главное меню")) { toMenu() }
+                    if reviewing { item("trophy.fill", L("Итог")) { reviewing = false } }
                 }
             }
         }

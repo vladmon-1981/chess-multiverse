@@ -650,7 +650,8 @@ final class ChessScene {
             handled.on = true
             self.onImpact?()
             if captureFx || cinematic { self.impactFlair(at: target, cinematic: cinematic) }
-            self.impactEffects(victim: victim, at: target, dirX: dx, dirZ: dz, captureFx: captureFx)
+            self.impactEffects(victim: victim, at: target, dirX: dx, dirZ: dz, captureFx: captureFx,
+                               lance: isKnight && self.currentTheme == .magic)
         }
         let pace: Float = cinematic ? 1.35 : 1
         let moveAction = profile.map { webMotion(mover, style: $0.motion, from: start, to: target, knight: isKnight, pace: pace,
@@ -803,6 +804,58 @@ final class ChessScene {
             }
         }
 
+        if style == "float" && knight && onArrive != nil {
+            // Маги, взятие всадником: прыжок к жертве, приземление перед ней, конь встаёт на дыбы и бьёт копьём;
+            // жертву сбивает (impactEffects lance), всадник въезжает на клетку (жалоба 01.12.2026: «просто таранит»)
+            let ux = (tx - sx) / max(0.001, dist), uz = (tz - sz) / max(0.001, dist)
+            let reach: Float = min(0.78, dist * 0.5)
+            let ax = tx - ux * reach, az = tz - uz * reach          // где приземляется перед жертвой
+            let turn = 0.16 * pace, jump = (dur + 0.05) * pace, rear = 0.22 * pace, thrust = 0.12 * pace
+            let hold = 0.18 * pace, ride = 0.32 * pace, back = 0.2 * pace
+            let t1 = turn, t2 = t1 + jump, t3 = t2 + rear, t4 = t3 + thrust, t5 = t4 + hold, t6 = t5 + ride
+            let total = t6 + back
+            let dust = p.color == .white ? UIColor(red: 0.85, green: 0.82, blue: 0.77, alpha: 1) : UIColor(red: 0.42, green: 0.4, blue: 0.38, alpha: 1)
+            var landed = false
+            return .customAction(duration: TimeInterval(total)) { [weak self] _, el in
+                let time = min(total, Float(el))
+                if time < t1 {
+                    p.eulerAngles.y = Self.lerpAngle(startYaw, heading, Self.easeInOut(time / turn))
+                } else if time < t2 {
+                    let k = (time - t1) / jump, e = Self.easeInOut(k)
+                    p.position = SCNVector3(lerp(sx, ax, e), y0 + sy * (1 - e) + sin(.pi * e) * 0.8, lerp(sz, az, e))
+                    p.eulerAngles.y = heading
+                    m.eulerAngles.x = 0.18 * sin(.pi * e)
+                } else if time < t3 {
+                    // Приземление и подъём на дыбы: корпус откидывается назад, копьё заносится
+                    if !landed { landed = true; self?.spawnDust(at: SCNVector3(ax, y0 + 0.05, az), color: dust, count: 8, size: 0.25) }
+                    let k = (time - t2) / rear
+                    p.position = SCNVector3(ax, y0, az)
+                    m.eulerAngles.x = -0.32 * Self.easeOut(k)
+                } else if time < t4 {
+                    // Выпад копьём: резкий бросок вперёд с наклоном
+                    let k = Self.easeOut((time - t3) / thrust)
+                    p.position = SCNVector3(ax + ux * 0.22 * k, y0, az + uz * 0.22 * k)
+                    m.eulerAngles.x = -0.32 + 0.62 * k
+                    if k > 0.85 { arrive(1) }
+                } else if time < t5 {
+                    arrive(1)
+                    let k = (time - t4) / hold
+                    p.position = SCNVector3(ax + ux * 0.22, y0, az + uz * 0.22)
+                    m.eulerAngles.x = 0.3 * (1 - Self.easeInOut(k))
+                } else if time < t6 {
+                    let k = Self.easeInOut((time - t5) / ride)
+                    let bx = ax + ux * 0.22, bz = az + uz * 0.22
+                    p.position = SCNVector3(lerp(bx, tx, k), y0, lerp(bz, tz, k))
+                    m.eulerAngles.x = 0
+                } else {
+                    p.position = SCNVector3(tx, y0, tz)
+                    m.eulerAngles = SCNVector3Zero
+                    p.eulerAngles.y = Self.lerpAngle(heading, endYaw, Self.easeInOut(min(1, (time - t6) / back)))
+                }
+                if time >= total { finish() }
+            }
+        }
+
         if style == "float" && !knight {
             // Маги: каменная фигура поворачивается и со скрежетом скользит по доске, поднимая пыль (порт movePiece 'float')
             let turn = 0.16 * pace, back = 0.2 * pace
@@ -936,7 +989,7 @@ final class ChessScene {
     }
 
     /// Эффекты взятия в момент контакта — порт fxShatter / fxCrash / fxZap / fxCheck из js/three.
-    private func impactEffects(victim: PieceHolder, at pos: SCNVector3, dirX: Float, dirZ: Float, captureFx: Bool) {
+    private func impactEffects(victim: PieceHolder, at pos: SCNVector3, dirX: Float, dirZ: Float, captureFx: Bool, lance: Bool = false) {
         victim.name = nil
         guard captureFx else {
             // Без спецэффектов жертва уменьшается и исчезает в облачке
@@ -996,14 +1049,16 @@ final class ChessScene {
             let base = victim.position
             let len = max(0.001, (dirX * dirX + dirZ * dirZ).squareRoot())
             let ux = dirX / len, uz = dirZ / len
+            // Удар копьём всадника: фигуру отбрасывает дальше и опрокидывает навзничь, потом она рассыпается
+            let knock: Float = lance ? 0.55 : 0.25, fallDur: Double = lance ? 0.45 : 0.32
             victim.runAction(.sequence([
-                .customAction(duration: 0.32) { node, t in
+                .customAction(duration: fallDur) { node, t in
                     guard let v = node as? PieceHolder else { return }
-                    let raw = Float(t) / 0.32
+                    let raw = Float(t) / Float(fallDur)
                     let k = ChessScene.easeOut(min(1, raw * 2))
-                    v.position = SCNVector3(base.x + ux * 0.25 * k + Float.random(in: -0.015...0.015), base.y,
-                                            base.z + uz * 0.25 * k + Float.random(in: -0.015...0.015))
-                    let tilt = sin(min(1, raw * 1.6) * .pi) * 0.32
+                    v.position = SCNVector3(base.x + ux * knock * k + Float.random(in: -0.015...0.015), base.y,
+                                            base.z + uz * knock * k + Float.random(in: -0.015...0.015))
+                    let tilt = lance ? ChessScene.easeOut(min(1, raw * 1.3)) * 1.25 : sin(min(1, raw * 1.6) * .pi) * 0.32
                     v.tilt.eulerAngles.x = uz * tilt
                     v.tilt.eulerAngles.z = -ux * tilt
                 },
