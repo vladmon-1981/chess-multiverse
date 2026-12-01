@@ -63,7 +63,7 @@
   иначе xcodegen кладёт их в бандл приложения). Кадры для App Store 1920×1080: `AppStore/screenshots-tvos/` (Debug-аргументы запуска
   `-autoGame classic|cars|hospital|hockey -autoMoves "e2e4 e7e5 …"`).
 - Установка на Apple TV: `scripts/tv_install.sh` (телевизор сначала спарить в Xcode → Devices; VPN на Маке выключить). Архив для App Store: `scripts/tv_archive.sh`
-  (профиль `ChessGM tvOS AppStore` создаёт `scripts/asc_tv_profile.py`, действует до 2027-10-31); архив и IPA лежат в `~/Projects/ios-release-tmp/`. Выгружено в App Store Connect 17.11.2026 (сборка tvOS 1.2.0 (20261117), VALID), внутренняя группа TestFlight «Владелец» (vladmon1981kz@gmail.com), платформа tvOS добавлена (черновик версии 1.2.0, PREPARE_FOR_SUBMISSION, на проверку не отправлялся).
+  (профиль `ChessGM tvOS AppStore` создаёт `scripts/asc_tv_profile.py`, действует до 2027-10-31); архив и IPA лежат в `~/Projects/ios-release-tmp/`. Внутренняя группа TestFlight «Владелец» (vladmon1981kz@gmail.com).
 - Выгрузка iOS (с 01.12.2026): архив `xcodebuild … -scheme ChessMultiverse3D -destination generic/platform=iOS archive CODE_SIGN_STYLE=Manual
   CODE_SIGN_IDENTITY="Apple Distribution" PROVISIONING_PROFILE_SPECIFIER="ChessGM iOS AppStore" DEVELOPMENT_TEAM=646ZQ353UC`, затем
   `-exportArchive` с `~/Projects/ios-release-tmp/ExportUpload-ios.plist` и ключом ASC. Старый профиль iOS не содержал текущий сертификат —
@@ -114,13 +114,13 @@
   Очки: победа над компьютером 1/2/3 по уровню, победа вдвоём 2, ничья 1.
 
 ## Открытые хвосты
-- **iOS 1.2.0 (сборка 20261201) отправлена на проверку 01.12.2026** (WAITING_FOR_REVIEW, выпуск вручную). Apple TV — позже. **PR #5 (новая политика privacy/) ещё не слит** — пока не слит, по ссылке старая редакция «своих серверов нет».
-- Конфиденциальность в ASC: объявлен «ID пользователя — функциональность, связан с личностью, не для отслеживания». Поле «Политика конфиденциальности Apple TV» (текст, `appInfoLocalizations.privacyPolicyText`) обязательно для отправки любой платформы, раз tvOS добавлен; заполнено на 11 языках.
-  Сборка привязана, «Что нового» на 11 языках, заметка для проверяющих переписана (свой сервер сетевой игры), выпуск ручной.
-  Перед отправкой: слить PR #5 (политика конфиденциальности с сервером — страница на GitHub Pages из main) и владельцу проверить
-  «Конфиденциальность приложения» в App Store Connect (через API не правится): имя игрока и ходы уходят на наш сервер.
-  Отправка — reviewSubmissions (platform IOS) + reviewSubmissionItems (appStoreVersion 5648cb65-…) + PATCH submitted=true.
-- Apple TV 1.2.0: черновик версии есть, сборка 20261201 VALID, но страница пустая — нужны описания на 11 языках и новые кадры 1920×1080 (с «Магами»).
+- **1.2.0 (сборка 20261201) отправлена на проверку 01.12.2026 — и iOS, и Apple TV** (WAITING_FOR_REVIEW, выпуск ручной: после одобрения нажать «Выпустить»).
+  **PR #5 (новая политика privacy/) ещё не слит** — пока не слит, по ссылке старая редакция «своих серверов нет».
+- Конфиденциальность в ASC: объявлен «ID пользователя — функциональность, связан с личностью, не для отслеживания». Поле «Политика конфиденциальности Apple TV»
+  (текст, `appInfoLocalizations.privacyPolicyText`) обязательно для отправки любой платформы, раз tvOS добавлен; заполнено на 11 языках.
+- Страница Apple TV: тексты — `AppStore/tv_texts.py` (на Apple TV нет покупки Pro, Game Center и лимита 5 партий — в текстах их не упоминать),
+  кадры 1920×1080 — `AppStore/screenshots-tvos/ru|en/` (ru и uk — русские, остальные — английские), заливка — `scripts/asc_push_tv.py <версия> [build texts notes shots]`.
+  Кадры снимаются аргументами `-chess-lang ru|en -autoGame <тема> -autoMoves "…"` и `xcrun simctl io <udid> screenshot`; 66 кадров грузятся дольше 10 минут — запускать в фоне.
 - **1.1.1 (сборка 20261115) в продаже (READY_FOR_SALE)**: новые названия («ChessGM: 3D шахматы онлайн» / «ChessGM: 3D Chess Game» и т. д.), страница на 11 языках.
   Выпуск ручной (MANUAL). В названии, подзаголовке, описании и на кадрах не писать «для детей / for kids» — формулировка зарезервирована за категорией «Дети»
   (App Review 1.3/2.3.8); «для всей семьи» можно. Тексты страницы правятся в `AppStore/aso_texts.py`, заливка — `scripts/asc_push_aso.py` заходами по 3–4 языка.
