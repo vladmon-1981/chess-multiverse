@@ -2,8 +2,9 @@
  * Звук и озвучка.
  * Все эффекты и музыкальные заставки синтезируются через Web Audio API (без файлов):
  * у каждой вселенной свой набор — дерево и колокола в «Классике», моторы и клаксоны
- * в «Тачках», кардиомонитор и маримба в «Animal Hospital», коньки, свисток судьи,
- * удары о борт, сирена гола и стадионный орган в «Хоккее».
+ * в «Гонках», кардиомонитор и маримба в «Ветклинике», коньки, свисток судьи,
+ * удары о борт, сирена гола и стадионный орган в «Хоккее»,
+ * колокольчики, гул заклинаний и орган в «Магии».
  * Диктор говорит по-русски через Web Speech API (speechSynthesis), если он есть в браузере.
  */
 (function () {
@@ -652,14 +653,121 @@
         }
     };
 
-    const SFX = { classic: CLASSIC, cars: CARS, hospital: HOSPITAL, hockey: HOCKEY };
+    // Магия: челеста и колокольчики, мерцающий «шорох» полёта, гул заклинания, орган и хор в финале
+    const MAGIC = {
+        select(S, t) { S.bell(t, hz('E6') * rnd(0.02), 0.6, 0.06, 0.45); },
+        move(S, t) {
+            // Взлёт: мягкий шелест и восходящее арпеджио искр
+            S.noise(t, { dur: 0.5, g: 0.09, a: 0.18, filter: { type: 'bandpass', f: 900, f2: 4200, q: 1.6 }, send: 0.45 });
+            const base = ['C6', 'E6', 'G6', 'B6'];
+            base.forEach((n, i) => S.bell(t + 0.05 + i * 0.06, hz(n) * rnd(0.01), 0.7, 0.045, 0.55));
+        },
+        hit(S, t) {
+            S.tone(t, { type: 'sine', f: 220, f2: 90, dur: 0.35, g: 0.25, send: 0.3 });
+            S.bell(t, hz('A5'), 1.2, 0.08, 0.5);
+        },
+        // Заклинание: нарастающий гул с дрожью, вихрь и звон
+        spell(S, t) {
+            S.tone(t, { type: 'sawtooth', f: 110, f2: 330, dur: 0.75, a: 0.2, hold: 0.35, d: 0.2, g: 0.06, vib: 12, vibRate: 7, filter: { type: 'lowpass', f: 1400 }, send: 0.5 });
+            S.tone(t, { type: 'sine', f: 440, f2: 1320, dur: 0.7, a: 0.3, g: 0.05, send: 0.6 });
+            S.noise(t, { dur: 0.8, g: 0.12, a: 0.35, filter: { type: 'bandpass', f: 400, f2: 3800, q: 2.2 }, send: 0.55 });
+            ['E6', 'G#6', 'B6', 'E7'].forEach((n, i) => S.bell(t + 0.12 + i * 0.09, hz(n), 1.1, 0.05, 0.6));
+        },
+        // Жертва рассыпается искрами
+        poof(S, t) {
+            S.noise(t, { dur: 0.6, g: 0.2, filter: { type: 'highpass', f: 2500, f2: 7000 }, send: 0.5 });
+            S.tone(t, { type: 'sine', f: 1800, f2: 3600, dur: 0.25, g: 0.06, send: 0.5 });
+            for (let i = 0; i < 6; i++) S.bell(t + 0.04 + i * 0.05 * rnd(0.4), hz('C7') * (1 + Math.random() * 0.6), 0.5, 0.03, 0.6);
+        },
+        castle(S, t) {
+            S.organ(t, hz('C4'), 0.4, 0.06, 0.5);
+            S.organ(t + 0.18, hz('G4'), 0.5, 0.06, 0.5);
+            S.noise(t, { dur: 0.5, g: 0.08, a: 0.15, filter: { type: 'bandpass', f: 600, f2: 2200, q: 1.5 }, send: 0.4 });
+        },
+        check(S, t) {
+            // Тревожный тритон колоколов
+            S.bell(t, hz('C6'), 1.6, 0.16, 0.5);
+            S.bell(t + 0.16, hz('F#6'), 1.4, 0.12, 0.5);
+            S.tone(t, { type: 'sine', f: 70, dur: 0.8, a: 0.05, g: 0.12, send: 0.4 });
+        },
+        promote(S, t) {
+            ['C6', 'E6', 'G6', 'C7', 'E7', 'G7'].forEach((n, i) => S.bell(t + i * 0.07, hz(n), 1.1, 0.06, 0.6));
+            S.chord(t + 0.45, ['C4', 'E4', 'G4', 'C5'], (x, f) => S.organ(x, f, 1.2, 0.035, 0.6));
+        },
+        illegal(S, t) {
+            S.tone(t, { type: 'triangle', f: 233, f2: 180, dur: 0.14, g: 0.16, send: 0.2 });
+            S.tone(t + 0.14, { type: 'triangle', f: 208, f2: 150, dur: 0.16, g: 0.14, send: 0.2 });
+        },
+        start(S, t) {
+            // Таинственное вступление: органный аккорд и мерцание колокольчиков
+            S.chord(t, ['D3', 'A3', 'D4', 'F4'], (x, f) => S.organ(x, f, 1.6, 0.035, 0.6));
+            ['A5', 'D6', 'F6', 'A6', 'D7'].forEach((n, i) => S.bell(t + 0.25 + i * 0.11, hz(n), 1.2, 0.05, 0.6));
+        },
+        win(S, t) {
+            const tune = ['D5', 'F#5', 'A5', 'D6', 'A5', 'D6', 'F#6'];
+            tune.forEach((n, i) => S.bell(t + i * 0.13, hz(n), 1.0, 0.08, 0.5));
+            S.chord(t + 0.95, ['D3', 'A3', 'D4', 'F#4', 'A4'], (x, f) => S.organ(x, f, 2.2, 0.04, 0.6));
+            for (let i = 0; i < 12; i++) S.bell(t + 1.0 + i * 0.08 + Math.random() * 0.03, hz('D7') * (1 + Math.random()), 0.6, 0.025, 0.7);
+            S.timpani(t + 0.95, 73, 0.35);
+        },
+        lose(S, t) {
+            S.chord(t, ['D3', 'F3', 'A3'], (x, f) => S.organ(x, f, 2.4, 0.04, 0.6));
+            S.chord(t + 1.2, ['C#3', 'E3', 'G3'], (x, f) => S.organ(x, f, 2.4, 0.04, 0.6));
+            ['A5', 'F5', 'D5', 'A4'].forEach((n, i) => S.bell(t + 0.3 + i * 0.35, hz(n), 1.4, 0.05, 0.6));
+            S.noise(t + 1.0, { dur: 1.6, g: 0.05, a: 0.6, filter: { type: 'lowpass', f: 700 }, send: 0.6 });
+        },
+        // Каменная фигура скользит по полу: низкий скрежет камня о камень
+        grind(S, t) {
+            S.noise(t, { dur: 0.9, g: 0.16, a: 0.08, filter: { type: 'bandpass', f: 260, f2: 420, q: 2.5 }, send: 0.25 });
+            S.noise(t, { dur: 0.8, g: 0.06, a: 0.1, filter: { type: 'bandpass', f: 1400, f2: 900, q: 4 }, send: 0.2 });
+            S.tone(t, { type: 'sawtooth', f: 48, dur: 0.8, a: 0.08, g: 0.04, filter: { type: 'lowpass', f: 200 }, send: 0.2 });
+        },
+        // Фигура разлетается на камни: треск, грохот и осыпь
+        smash(S, t) {
+            S.kick(t, 0.6);
+            S.noise(t, { dur: 0.5, g: 0.36, filter: { type: 'lowpass', f: 3500, f2: 300, q: 0.7 }, send: 0.35 });
+            S.tone(t, { type: 'sine', f: 70, f2: 32, dur: 0.8, g: 0.3, send: 0.3 });
+            for (let i = 0; i < 12; i++) S.noise(t + 0.1 + i * 0.06 * rnd(0.8), { dur: 0.03, g: 0.12 * rnd(0.6), filter: { type: 'bandpass', f: 2500 * rnd(0.6), q: 3 }, send: 0.25 });
+        },
+        // Сова: два мягких «уху» и шелест крыльев
+        owl(S, t) {
+            [0, 0.42].forEach((d, i) => {
+                S.tone(t + d, { type: 'sine', f: i ? 330 : 370, f2: i ? 300 : 340, dur: 0.34, a: 0.06, d: 0.25, g: 0.045, vib: 25, vibRate: 9, filter: { type: 'lowpass', f: 900 }, send: 0.6 });
+            });
+            S.noise(t + 0.9, { dur: 0.5, g: 0.04, a: 0.15, filter: { type: 'bandpass', f: 700, f2: 1800, q: 1.4 }, send: 0.4 });
+        },
+        draw(S, t) {
+            [['A5', 0], ['D6', 0.35]].forEach(([n, d]) => S.bell(t + d, hz(n), 1.3, 0.08, 0.5));
+            S.chord(t + 0.7, ['D4', 'A4', 'D5'], (x, f) => S.organ(x, f, 1.4, 0.035, 0.5));
+        }
+    };
+
+    const SFX = { classic: CLASSIC, cars: CARS, hospital: HOSPITAL, hockey: HOCKEY, magic: MAGIC };
 
     // ---------- Голос диктора ----------
     class Voice {
         constructor() {
             this.synth = typeof window !== 'undefined' && window.speechSynthesis ? window.speechSynthesis : null;
+            // В iOS-приложении речь идёт через системный синтезатор (мост «tts»): WebView не видит
+            // скачанные голоса вроде «Юрия», а нативный AVSpeechSynthesizer знает их и их пол.
+            this.native = typeof window !== 'undefined' && window.webkit && window.webkit.messageHandlers &&
+                window.webkit.messageHandlers.tts ? window.webkit.messageHandlers.tts : null;
+            this.info = null;   // {quality, name} голоса iOS: 1 — обычный, 2 — улучшенный, 3 — премиум
+            if (this.native) {
+                window.__ttsInfo = (info) => { this.info = info; if (this.oninfo) this.oninfo(info); };
+                setTimeout(() => { try { this.native.postMessage({ cmd: 'info' }); } catch (e) { /* */ } }, 0);
+                window.__ttsEvent = (kind) => {
+                    if (kind === 'start' && this.onstart) this.onstart();
+                    if (kind === 'end' && this.onend) this.onend();
+                };
+            }
             this.voice = null;
             this.enabled = store.get('chess-voice', true);
+            // Записанный нейроголос (Piper: Ирина — женский, Руслан — мужской), файлы voice/<язык>-<f|m>/<ключ>.m4a.
+            // Системный синтезатор остаётся запасным — для фраз, которых нет в записи.
+            this.kind = store.get('chess-voice-kind', 'male');
+            this.audio = null;
+            this.clips = null;
             this.onstart = null;
             this.onend = null;
             if (this.synth) {
@@ -672,17 +780,86 @@
             }
         }
 
-        get available() { return !!this.synth; }
+        get available() { return !!(this.native || this.synth || this.hasClips()); }
+
+        /** Ключ записи фразы: 32-битный хеш очищенного текста (тот же считает tools/voice_phrases.js). */
+        static key(text) {
+            let h = 5381;
+            for (let i = 0; i < text.length; i++) h = ((h * 33) ^ text.charCodeAt(i)) >>> 0;
+            return h.toString(36);
+        }
+
+        lang() { return (window.I18N && I18N.lang === 'en') ? 'en' : 'ru'; }
+
+        hasClips() {
+            if (!this.clips) {
+                const m = window.CM_VOICE_CLIPS && window.CM_VOICE_CLIPS[this.lang()];
+                this.clips = new Set(m ? m.split(',') : []);
+            }
+            return this.clips.size > 0;
+        }
+
+        /** Говорит ли диктор записанным голосом */
+        get neural() { return this.kind !== 'system' && this.hasClips(); }
+
+        /** Есть ли запись этой фразы */
+        has(text) { return this.neural && this.clips.has(Voice.key(Voice.clean(text))); }
+
+        setKind(kind) {
+            this.kind = kind;
+            store.set('chess-voice-kind', kind);
+        }
+
+        playClip(text, o) {
+            const url = 'voice/' + this.lang() + '-' + (this.kind === 'female' ? 'f' : 'm') + '/' + Voice.key(text) + '.m4a';
+            const go = () => {
+                this.stopClip();
+                const a = new Audio(url);
+                this.audio = a;
+                a.volume = 1;
+                a.onplaying = () => this.onstart && this.onstart();
+                a.onended = a.onerror = () => { if (this.audio === a) this.audio = null; if (this.onend) this.onend(); };
+                const p = a.play();
+                if (p && p.catch) p.catch(() => { if (this.audio === a) this.audio = null; });
+            };
+            if (o.delay) setTimeout(go, o.delay); else go();
+        }
+
+        stopClip() {
+            if (!this.audio) return;
+            try { this.audio.pause(); } catch (e) { /* ничего */ }
+            this.audio = null;
+            if (this.onend) this.onend();
+        }
 
         pick() {
             try {
                 const all = this.synth.getVoices() || [];
-                const ru = all.filter((v) => /^ru/i.test(v.lang));
+                const EN = window.I18N && I18N.lang === 'en';
+                const ru = all.filter((v) => (EN ? /^en/i.test(v.lang) : /^ru/i.test(v.lang)));
                 const score = (v) => (/natural|online|neural/i.test(v.name) ? 4 : 0) + (/google/i.test(v.name) ? 3 : 0) +
-                    (/milena|irina|svetlana|dariya|yuri|pavel|dmitry/i.test(v.name) ? 2 : 0) + (v.localService ? 0 : 1);
+                    (/enhanced|premium|улучш|высок/i.test(v.name) ? 5 : 0) +
+                    (/milena|irina|svetlana|dariya|yuri|pavel|dmitry|samantha|daniel|alex|ava|allison/i.test(v.name) ? 2 : 0) + (v.localService ? 0 : 1);
                 ru.sort((a, b) => score(b) - score(a));
+                this.ru = ru;
                 this.voice = ru[0] || null;
             } catch (e) { this.voice = null; }
+        }
+
+        /** Лучший русский голос нужного пола; если такого нет — голос по умолчанию. */
+        voiceFor(gender) {
+            if (!gender || !this.ru || !this.ru.length) return this.voice;
+            const EN = window.I18N && I18N.lang === 'en';
+            if (EN) {
+                const reEn = gender === 'male'
+                    ? /daniel|aaron|arthur|alex|fred|oliver|tom|james|google uk english male|\bmale\b/i
+                    : /samantha|ava|allison|nicky|karen|serena|susan|zoe|google us english|\bfemale\b/i;
+                return this.ru.find((v) => reEn.test(v.name)) || this.voice;
+            }
+            const re = gender === 'male'
+                ? /yuri|юрий|pavel|павел|dmitr|дмитр|maxim|максим|aleksandr|александр|ivan|иван|artem|артём|boris|борис|denis|денис/i
+                : /milena|милена|irina|ирина|svetlana|светлана|dariya|дария|alena|алёна|ekaterina|екатерина|katya|катя|google/i;
+            return this.ru.find((v) => re.test(v.name)) || this.voice;
         }
 
         setEnabled(v) {
@@ -693,7 +870,7 @@
 
         /** iOS разрешает речь только из жеста пользователя — «будим» синтезатор беззвучной фразой. */
         prime() {
-            if (this.primed || !this.synth || !this.enabled) return;
+            if (this.primed || this.native || !this.synth || !this.enabled) return;
             this.primed = true;
             try {
                 const u = new SpeechSynthesisUtterance(' ');
@@ -702,14 +879,31 @@
             } catch (e) { /* не критично */ }
         }
 
+        /** Только то, что надо произнести: кавычки, слеши и прочие значки синтезатор читает вслух. */
+        static clean(text) {
+            return String(text).replace(/[\\/«»"“”„*_#<>|~^]/g, ' ').replace(/\s+/g, ' ').trim();
+        }
+
         say(text, o = {}) {
-            if (!this.enabled || !this.synth || !text) return;
+            if (!this.enabled || !text) return;
+            text = Voice.clean(text);
+            if (!text) return;
+            if (this.neural && this.clips.has(Voice.key(text))) { this.playClip(text, o); return; }
+            if (this.native) {
+                const go = () => {
+                    try { this.native.postMessage({ cmd: 'say', text, rate: o.rate || 1, pitch: o.pitch || 1, gender: o.gender || '', lang: (window.I18N && I18N.lang) || 'ru' }); } catch (e) { /* молчим */ }
+                };
+                if (o.delay) setTimeout(go, o.delay); else go();
+                return;
+            }
+            if (!this.synth) return;
             const go = () => {
                 try {
                     this.synth.cancel();
                     const u = new SpeechSynthesisUtterance(text);
-                    u.lang = 'ru-RU';
-                    if (this.voice) u.voice = this.voice;
+                    u.lang = (window.I18N && I18N.lang === 'en') ? 'en-US' : 'ru-RU';
+                    const voice = this.voiceFor(o.gender);
+                    if (voice) u.voice = voice;
                     u.rate = o.rate || 1;
                     u.pitch = o.pitch || 1;
                     u.volume = 1;
@@ -722,6 +916,8 @@
         }
 
         cancel() {
+            this.stopClip();
+            try { if (this.native) this.native.postMessage({ cmd: 'cancel' }); } catch (e) { /* ничего */ }
             try { if (this.synth) this.synth.cancel(); } catch (e) { /* ничего */ }
         }
     }
@@ -733,10 +929,14 @@
             this.theme = 'classic';
             this.ctx = null;
             this.voice = new Voice();
-            this.voice.onstart = () => this.duck(true);
-            this.voice.onend = () => this.duck(false);
+            // Речь диктора на iOS может поставить Web Audio на паузу — будим сразу и после реплики
+            this.voice.onstart = () => { this.ensure(); this.duck(true); };
+            this.voice.onend = () => { this.ensure(); this.duck(false); };
             const unlock = () => this.ensure();
+            // iOS (Safari и WKWebView) разрешает запуск звука только из touchend/click, не из pointerdown
             window.addEventListener('pointerdown', unlock, { passive: true });
+            window.addEventListener('touchend', unlock, { passive: true });
+            window.addEventListener('click', unlock);
             window.addEventListener('keydown', unlock);
         }
 
@@ -810,11 +1010,19 @@
             if (!ctx) return;
             const fn = (SFX[this.theme] && SFX[this.theme][name]) || COMMON[name];
             if (!fn) return;
-            try {
-                fn(this.S, ctx.currentTime + 0.015 + delay);
-            } catch (e) {
-                /* звук не критичен для игры */
-            }
+            const fire = () => {
+                try {
+                    fn(this.S, ctx.currentTime + 0.015 + delay);
+                } catch (e) {
+                    /* звук не критичен для игры */
+                }
+            };
+            if (ctx.state === 'running') { fire(); return; }
+            // Контекст на паузе (iOS после Game Center, звонка, сворачивания). Звук, поставленный
+            // в очередь «замёрзших» часов, прозвучал бы только при следующем касании — с опозданием.
+            // Поэтому будим контекст и играем, только если он проснулся за секунду.
+            const t0 = Date.now();
+            ctx.resume().then(() => { if (Date.now() - t0 < 1000) fire(); }).catch(() => {});
         }
 
         say(text, o) { this.voice.say(text, o); }

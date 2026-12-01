@@ -1,0 +1,2 @@
+• The “Move …” banner now sits in the top bar next to Menu, so the whole board stays in view.
+• The App Store page is now available in 11 languages.

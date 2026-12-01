@@ -1,0 +1,49 @@
+name: ChessMultiverse3D
+options:
+  developmentLanguage: en
+  bundleIdPrefix: com.chessmultiverse
+  deploymentTarget:
+    iOS: "16.0"
+
+targets:
+  ChessMultiverse3D:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - ChessMultiverse3D
+    # Веб-версия из корня репозитория кладётся в бандл (папка Web). Зеркало фазы «Copy Web Version»
+    # из project.pbxproj: ChessMultiverse3D.xcodeproj правили вручную, project.yml отстал.
+    postCompileScripts:
+      - name: Copy Web Version
+        basedOnDependencyAnalysis: false
+        script: |
+          WEB="$SRCROOT/../.."
+          DEST="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/Web"
+          rm -rf "$DEST"
+          mkdir -p "$DEST"
+          cp "$WEB/index.html" "$DEST/"
+          rsync -a "$WEB/css" "$WEB/js" "$WEB/voice" "$DEST/"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.chessmultiverse.app
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_ENTITLEMENTS: ChessMultiverse3D/ChessMultiverse3D.entitlements
+        DEVELOPMENT_TEAM: 646ZQ353UC
+        SWIFT_VERSION: 5.0
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: ChessGM
+        MARKETING_VERSION: "1.2.0"
+        CURRENT_PROJECT_VERSION: 20261201
+        INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.board-games
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+        INFOPLIST_KEY_UIStatusBarStyle: UIStatusBarStyleLightContent
+        INFOPLIST_KEY_UIViewControllerBasedStatusBarAppearance: NO
+        INFOPLIST_KEY_UIRequiresFullScreen: YES
+        INFOPLIST_FILE: ChessMultiverse3D/Info-extra.plist
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        INFOPLIST_KEY_UISupportedInterfaceOrientations~ipad: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
