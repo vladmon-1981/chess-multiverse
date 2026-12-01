@@ -21,14 +21,29 @@ final class SoundEngine: NSObject, SoundAnnouncing, AVSpeechSynthesizerDelegate,
 
     override init() {
         super.init()
+        // .playback, а не .ambient: с .ambient переключатель «Без звука» на iPhone глушил все звуки игры
+        // (жалоба 01.12.2026 «эффекты беззвучно происходят»). mixWithOthers — музыка других программ не прерывается.
         let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.ambient, options: [.mixWithOthers])
+        try? session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
         try? session.setActive(true)
         for player in players {
             engine.attach(player)
             engine.connect(player, to: engine.mainMixerNode, format: format)
         }
         speech.delegate = self
+        startEngine()
+        // Наушники, Bluetooth, звонок: движок останавливается сам — поднять его снова
+        let nc = NotificationCenter.default
+        nc.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in self?.restartEngine() }
+        nc.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
+            let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+            if raw == AVAudioSession.InterruptionType.ended.rawValue { self?.restartEngine() }
+        }
+    }
+
+    private func restartEngine() {
+        try? AVAudioSession.sharedInstance().setActive(true)
+        engine.stop()
         startEngine()
     }
 

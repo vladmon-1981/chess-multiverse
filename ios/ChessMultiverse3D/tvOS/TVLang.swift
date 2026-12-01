@@ -149,6 +149,10 @@ enum TVLang {
         "чёрные": "black",
         "это ты": "that's you",
         "🎥 Камера": "🎥 Camera",
+        "Выбор клетки": "Choose a square",
+        "Нажми — взять или поставить фигуру": "Click to pick up or place a piece",
+        "Меню и кнопки": "Menu and buttons",
+        "Назад — к итогу": "Back — to the result",
     ]
 }
 
