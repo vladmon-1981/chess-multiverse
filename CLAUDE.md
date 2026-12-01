@@ -32,7 +32,6 @@
   (443, только Cloudflare, Origin-сертификат от cdn, CF в режиме Full), путь `/chessgm-ws`. Протокол — в шапке `relay.py`
   (`find{group,name,id}`, `room`/`join` по коду, `data{msg}`, `leave`, `cancel`; в ответ `match`, `data`, `left`, `cancelled`, `error`).
   Нет вызова из приложения для комнат по коду — сервер умеет, интерфейса пока нет. Обновить: `scp relay.py` + `systemctl restart chessgm-relay`.
-  **AEZA — резерв до 30.11.2026 (см. память equhost-new-vps): к этой дате перенести сервис на EQUHost или продлить AEZA.**
 - Партия на двоих: ходы/сдача/время/реванш — JSON (`hello`, `move`, `resign`, `timeout`, `flag`, `rematch`) поверх ретранслятора.
   Цвет — жребий в `hello`. Подбор только с тем же временем на ход (`playerGroup` = 30/60/120/300).
 - Время на ход: своё вышло — сам признаёт поражение (`timeout`); у соперника вышло + 5 с запаса — `flag`.
